@@ -1009,7 +1009,7 @@ def show_start_screen(initial: LaunchConfig) -> LaunchConfig | None:
         "1920x1080": (1920, 1080),
     }
     res_var = ctk.StringVar(value=f"{initial.width}x{initial.height}")
-    fps_var = ctk.StringVar(value=str(initial.fps))
+    fps_var = ctk.StringVar(value=f"{initial.fps} fps")
     vcam_var = ctk.StringVar(value="Auto (OBS)" if initial.vcam_mode == "auto" else "Preview Only")
     gestures_var = ctk.BooleanVar(value=initial.gestures_enabled)
     sound_var = ctk.BooleanVar(value=initial.sound_enabled)
@@ -1024,76 +1024,141 @@ def show_start_screen(initial: LaunchConfig) -> LaunchConfig | None:
         corner_radius=8,
     )
 
-    opt_cols = ctk.CTkFrame(options_panel, fg_color="transparent")
-    opt_cols.pack(fill="x", padx=14, pady=12)
-    opt_cols.columnconfigure((0, 1), weight=1, uniform="opts")
+    opt_hdr = ctk.CTkFrame(options_panel, fg_color="transparent")
+    opt_hdr.pack(fill="x", padx=16, pady=(12, 8))
+    ctk.CTkLabel(
+        opt_hdr,
+        text="Options",
+        height=18,
+        font=ctk.CTkFont(family=UI_TOKENS["font"], size=13, weight="bold"),
+        text_color=UI_TOKENS["text_primary"],
+        anchor="w",
+    ).pack(side="left")
+    ctk.CTkLabel(
+        opt_hdr,
+        text="Applies when you start VanishCam",
+        height=16,
+        font=ctk.CTkFont(family=UI_TOKENS["font"], size=11),
+        text_color=UI_TOKENS["text_secondary"],
+        anchor="e",
+    ).pack(side="right")
 
-    def build_opt_menu(parent, label: str, var: ctk.StringVar, values: list[str], row: int, col: int) -> None:
-        cell = ctk.CTkFrame(parent, fg_color="transparent")
-        cell.grid(row=row, column=col, sticky="ew", padx=(0 if col == 0 else 8, 8 if col == 0 else 0), pady=4)
+    ctk.CTkFrame(options_panel, height=1, fg_color=UI_TOKENS["border"]).pack(fill="x", padx=16)
+
+    opt_cols = ctk.CTkFrame(options_panel, fg_color="transparent")
+    opt_cols.pack(fill="x", padx=16, pady=(12, 12))
+
+    cam_group = ctk.CTkFrame(opt_cols, fg_color="transparent")
+    perf_group = ctk.CTkFrame(opt_cols, fg_color="transparent")
+
+    def build_section_overline(parent, title: str) -> None:
         ctk.CTkLabel(
-            cell,
-            text=label,
-            height=16,
-            font=ctk.CTkFont(family=UI_TOKENS["font"], size=11, weight="bold"),
-            text_color="#334155",
+            parent,
+            text=title.upper(),
+            height=14,
+            font=ctk.CTkFont(family=UI_TOKENS["font"], size=10, weight="bold"),
+            text_color=UI_TOKENS["text_secondary"],
             anchor="w",
-        ).pack(fill="x")
-        ctk.CTkOptionMenu(
-            cell,
-            variable=var,
+        ).pack(fill="x", pady=(0, 8))
+
+    def build_field_label(parent, text: str) -> None:
+        ctk.CTkLabel(
+            parent,
+            text=text,
+            height=16,
+            font=ctk.CTkFont(family=UI_TOKENS["font"], size=11),
+            text_color="#475569",
+            anchor="w",
+        ).pack(fill="x", pady=(0, 4))
+
+    def build_segmented(parent, var: ctk.StringVar, values: list[str]) -> None:
+        seg = ctk.CTkSegmentedButton(
+            parent,
             values=values,
+            variable=var,
             command=lambda _v: refresh_camera_status(),
             height=30,
             corner_radius=6,
-            fg_color=UI_TOKENS["bg"],
-            button_color=UI_TOKENS["border"],
-            button_hover_color=UI_TOKENS["border_hover"],
-            dropdown_fg_color=UI_TOKENS["card"],
-            dropdown_hover_color=UI_TOKENS["selected_bg"],
-            dropdown_text_color=UI_TOKENS["text_primary"],
+            border_width=2,
+            fg_color="#F1F5F9",
+            selected_color="#FFFFFF",
+            selected_hover_color="#FFFFFF",
+            unselected_color="#F1F5F9",
+            unselected_hover_color="#E2E8F0",
             text_color=UI_TOKENS["text_primary"],
-            font=ctk.CTkFont(family=UI_TOKENS["font"], size=12),
-        ).pack(fill="x", pady=(3, 0))
+            font=ctk.CTkFont(family=UI_TOKENS["font"], size=11, weight="bold"),
+        )
+        seg.pack(fill="x", pady=(0, 10))
 
-    ctk.CTkLabel(
-        opt_cols,
-        text="Camera",
-        height=18,
-        font=ctk.CTkFont(family=UI_TOKENS["font"], size=12, weight="bold"),
+    build_section_overline(cam_group, "Camera")
+    build_field_label(cam_group, "Webcam Device")
+    cam_select_wrap = ctk.CTkFrame(
+        cam_group,
+        fg_color=UI_TOKENS["bg"],
+        border_color="#CBD5E1",
+        border_width=1,
+        corner_radius=6,
+        height=32,
+    )
+    cam_select_wrap.pack(fill="x", pady=(0, 10))
+    cam_select_wrap.pack_propagate(False)
+    ctk.CTkOptionMenu(
+        cam_select_wrap,
+        variable=cam_var,
+        values=cam_labels,
+        command=lambda _v: refresh_camera_status(),
+        height=28,
+        corner_radius=5,
+        fg_color=UI_TOKENS["bg"],
+        button_color=UI_TOKENS["bg"],
+        button_hover_color="#E2E8F0",
+        dropdown_fg_color=UI_TOKENS["card"],
+        dropdown_hover_color=UI_TOKENS["selected_bg"],
+        dropdown_text_color=UI_TOKENS["text_primary"],
         text_color=UI_TOKENS["text_primary"],
-        anchor="w",
-    ).grid(row=0, column=0, sticky="w", pady=(0, 2))
-    ctk.CTkLabel(
-        opt_cols,
-        text="Performance",
-        height=18,
-        font=ctk.CTkFont(family=UI_TOKENS["font"], size=12, weight="bold"),
-        text_color=UI_TOKENS["text_primary"],
-        anchor="w",
-    ).grid(row=0, column=1, sticky="w", padx=(8, 0), pady=(0, 2))
+        font=ctk.CTkFont(family=UI_TOKENS["font"], size=12),
+    ).pack(fill="both", expand=True, padx=2, pady=2)
 
-    build_opt_menu(opt_cols, "Webcam Device", cam_var, cam_labels, 1, 0)
-    build_opt_menu(opt_cols, "Resolution", res_var, list(res_map.keys()), 1, 1)
-    build_opt_menu(opt_cols, "Virtual Camera Output", vcam_var, ["Auto (OBS)", "Preview Only"], 2, 0)
-    build_opt_menu(opt_cols, "Frame Rate (FPS)", fps_var, ["30", "60"], 2, 1)
+    build_field_label(cam_group, "Virtual Camera Output")
+    build_segmented(cam_group, vcam_var, ["Auto (OBS)", "Preview Only"])
 
-    ctk.CTkFrame(options_panel, height=1, fg_color=UI_TOKENS["border"]).pack(fill="x", padx=14)
+    build_section_overline(perf_group, "Performance")
+    build_field_label(perf_group, "Resolution")
+    build_segmented(perf_group, res_var, list(res_map.keys()))
+    build_field_label(perf_group, "Frame Rate")
+    build_segmented(perf_group, fps_var, ["30 fps", "60 fps"])
+
+    def layout_options_cols(cols: int) -> None:
+        cam_group.grid_forget()
+        perf_group.grid_forget()
+        opt_cols.columnconfigure(0, weight=1, uniform="opts")
+        if cols == 2:
+            opt_cols.columnconfigure(1, weight=1, uniform="opts")
+            cam_group.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
+            perf_group.grid(row=0, column=1, sticky="nsew", padx=(12, 0))
+        else:
+            opt_cols.columnconfigure(1, weight=0, uniform="")
+            cam_group.grid(row=0, column=0, sticky="ew", pady=(0, 6))
+            perf_group.grid(row=1, column=0, sticky="ew")
+
+    layout_options_cols(2)
+
+    ctk.CTkFrame(options_panel, height=1, fg_color=UI_TOKENS["border"]).pack(fill="x", padx=16)
 
     toggles_row = ctk.CTkFrame(options_panel, fg_color="transparent")
-    toggles_row.pack(fill="x", padx=14, pady=(10, 12))
+    toggles_row.pack(fill="x", padx=16, pady=(10, 12))
     toggles_row.columnconfigure((0, 1), weight=1, uniform="toggles")
 
     det_col = ctk.CTkFrame(toggles_row, fg_color="transparent")
-    det_col.grid(row=0, column=0, sticky="w")
+    det_col.grid(row=0, column=0, sticky="w", padx=(0, 12))
     ctk.CTkLabel(
         det_col,
-        text="Detection",
-        height=16,
-        font=ctk.CTkFont(family=UI_TOKENS["font"], size=11, weight="bold"),
-        text_color=UI_TOKENS["text_primary"],
+        text="DETECTION",
+        height=14,
+        font=ctk.CTkFont(family=UI_TOKENS["font"], size=10, weight="bold"),
+        text_color=UI_TOKENS["text_secondary"],
         anchor="w",
-    ).pack(anchor="w", pady=(0, 4))
+    ).pack(anchor="w", pady=(0, 6))
     ctk.CTkCheckBox(
         det_col,
         text="Hand & face gesture triggers",
@@ -1106,20 +1171,20 @@ def show_start_screen(initial: LaunchConfig) -> LaunchConfig | None:
         hover_color=UI_TOKENS["accent_hover"],
         checkmark_color="#FFFFFF",
         border_color="#94A3B8",
-        text_color="#334155",
+        text_color=UI_TOKENS["text_primary"],
         font=ctk.CTkFont(family=UI_TOKENS["font"], size=12),
     ).pack(anchor="w")
 
     fx_col = ctk.CTkFrame(toggles_row, fg_color="transparent")
-    fx_col.grid(row=0, column=1, sticky="w", padx=(8, 0))
+    fx_col.grid(row=0, column=1, sticky="w", padx=(12, 0))
     ctk.CTkLabel(
         fx_col,
-        text="Visual Effects & Audio",
-        height=16,
-        font=ctk.CTkFont(family=UI_TOKENS["font"], size=11, weight="bold"),
-        text_color=UI_TOKENS["text_primary"],
+        text="AUDIO",
+        height=14,
+        font=ctk.CTkFont(family=UI_TOKENS["font"], size=10, weight="bold"),
+        text_color=UI_TOKENS["text_secondary"],
         anchor="w",
-    ).pack(anchor="w", pady=(0, 4))
+    ).pack(anchor="w", pady=(0, 6))
     ctk.CTkCheckBox(
         fx_col,
         text="Synthesized effect sound cues",
@@ -1132,7 +1197,7 @@ def show_start_screen(initial: LaunchConfig) -> LaunchConfig | None:
         hover_color=UI_TOKENS["accent_hover"],
         checkmark_color="#FFFFFF",
         border_color="#94A3B8",
-        text_color="#334155",
+        text_color=UI_TOKENS["text_primary"],
         font=ctk.CTkFont(family=UI_TOKENS["font"], size=12),
     ).pack(anchor="w")
 
@@ -1186,7 +1251,7 @@ def show_start_screen(initial: LaunchConfig) -> LaunchConfig | None:
         idx_str = cam_part.split(":", 1)[0].strip() if ":" in cam_part else "0"
         name_part = cam_part.split(": ", 1)[1] if ": " in cam_part else cam_part
         cam_info_lbl.configure(
-            text=f"·  {name_part} (Index {idx_str})  ·  {res_var.get()}  ·  {fps_var.get()} fps  ·  {vcam_var.get()}"
+            text=f"·  {name_part} (Index {idx_str})  ·  {res_var.get()}  ·  {fps_var.get()}  ·  {vcam_var.get()}"
         )
 
     refresh_camera_status()
@@ -1196,15 +1261,15 @@ def show_start_screen(initial: LaunchConfig) -> LaunchConfig | None:
         cur_w = max(480, app.winfo_width())
         cur_h = max(560, app.winfo_height())
         if options_open["open"]:
-            options_panel.pack(fill="x", pady=(4, 4))
+            options_panel.pack(fill="x", pady=(10, 4))
             toggle_btn.configure(text="Hide Options")
-            if cur_h < 780:
-                app.geometry(f"{cur_w}x{min(860, cur_h + 188)}")
+            if cur_h < 800:
+                app.geometry(f"{cur_w}x{min(880, cur_h + 230)}")
         else:
             options_panel.pack_forget()
             toggle_btn.configure(text="Options")
             if cur_h > 680:
-                app.geometry(f"{cur_w}x{max(640, cur_h - 188)}")
+                app.geometry(f"{cur_w}x{max(640, cur_h - 230)}")
 
     toggle_btn = ctk.CTkButton(
         cam_bar_inner,
@@ -1276,7 +1341,7 @@ def show_start_screen(initial: LaunchConfig) -> LaunchConfig | None:
 
         cam_idx = int(cam_var.get().split(":")[0])
         w_val, h_val = res_map.get(res_var.get(), (640, 480))
-        fps_val = int(fps_var.get())
+        fps_val = int(fps_var.get().split()[0])
         vcam_val = "auto" if vcam_var.get().startswith("Auto") else "off"
 
         def countdown(sec: int) -> None:
@@ -1326,6 +1391,7 @@ def show_start_screen(initial: LaunchConfig) -> LaunchConfig | None:
         target_cols = 2 if w >= 640 else 1
         if target_cols != layout_state["cols"]:
             layout_effect_grid(target_cols, max(440, w - 64))
+            layout_options_cols(target_cols)
         else:
             wrap_w = max(210, int((max(440, w - 64) - 90) / 2)) if target_cols == 2 else max(260, w - 110)
             for cid in card_refs:
