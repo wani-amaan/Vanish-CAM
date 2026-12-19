@@ -1,4 +1,4 @@
-﻿"""VanishCam — Local webcam disappearance effects & OBS Virtual Camera output."""
+"""VanishCam — Local webcam disappearance effects & OBS Virtual Camera output."""
 
 from __future__ import annotations
 
@@ -32,6 +32,34 @@ MODE_NAMES = {
     5: "Glitch Out",
     6: "Beam Up",
 }
+
+MODE_GESTURES = {
+    1: "Peace / V sign",
+    2: "Open palm",
+    3: "Two fingers to forehead",
+    4: "Snap / pinch",
+    5: "Rock / horns sign",
+    6: "Point up",
+}
+
+GESTURE_DETECTED_LABELS = {
+    1: "Peace sign detected",
+    2: "Open palm detected",
+    3: "Two-finger gesture detected",
+    4: "Snap / pinch detected",
+    5: "Rock sign detected",
+    6: "Point-up gesture detected",
+}
+
+MODE_SHORT_LABELS = {
+    1: "Normal",
+    2: "Particles",
+    3: "Goku",
+    4: "Snap",
+    5: "Glitch",
+    6: "Beam",
+}
+
 
 MODE_META = [
     (
@@ -1531,7 +1559,418 @@ def capture_clean_background(
     return bg
 
 
-def run(cfg: LaunchConfig, from_gui: bool = False) -> None:
+def draw_feedback_toast(frame_bgr: np.ndarray, text: str, tone: str = "info") -> np.ndarray:
+    """Draws a clean, subtle bottom-centered status pill on the preview copy only."""
+    if not text:
+        return frame_bgr
+    h, w = frame_bgr.shape[:2]
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    font_scale = max(0.46, min(0.68, w / 1180.0))
+    thickness = 1 if font_scale < 0.6 else 2
+
+    max_box_w = max(80, w - 24)
+    (tw, th), baseline = cv2.getTextSize(text, font, font_scale, thickness)
+    pad_x = max(12, int(round(16 * (font_scale / 0.52))))
+    pad_y = max(8, int(round(9 * (font_scale / 0.52))))
+    dot_r = max(4, int(round(4.5 * (font_scale / 0.52))))
+    dot_gap = max(8, int(round(9 * (font_scale / 0.52))))
+
+    box_w = tw + pad_x * 2 + dot_r * 2 + dot_gap
+    if box_w > max_box_w:
+        avail_tw = max(40, max_box_w - (pad_x * 2 + dot_r * 2 + dot_gap))
+        font_scale = max(0.32, font_scale * (avail_tw / max(1, tw)))
+        thickness = 1
+        (tw, th), baseline = cv2.getTextSize(text, font, font_scale, thickness)
+        box_w = min(max_box_w, tw + pad_x * 2 + dot_r * 2 + dot_gap)
+
+    box_h = th + baseline + pad_y * 2
+    x1 = max(12, (w - box_w) // 2)
+    y2 = h - max(16, int(h * 0.035))
+    y1 = max(12, y2 - box_h)
+    x2 = min(w - 12, x1 + box_w)
+    radius = max(8, min((y2 - y1) // 2, (x2 - x1) // 2))
+
+    out = frame_bgr.copy()
+    overlay = out.copy()
+
+    # Smooth rounded dark pill background
+    bg_color = (20, 13, 9)  # BGR for #090D14
+    cv2.rectangle(overlay, (x1 + radius, y1), (x2 - radius, y2), bg_color, -1)
+    cv2.rectangle(overlay, (x1, y1 + radius), (x2, y2 - radius), bg_color, -1)
+    cv2.circle(overlay, (x1 + radius, y1 + radius), radius, bg_color, -1, cv2.LINE_AA)
+    cv2.circle(overlay, (x2 - radius, y1 + radius), radius, bg_color, -1, cv2.LINE_AA)
+    cv2.circle(overlay, (x1 + radius, y2 - radius), radius, bg_color, -1, cv2.LINE_AA)
+    cv2.circle(overlay, (x2 - radius, y2 - radius), radius, bg_color, -1, cv2.LINE_AA)
+
+    cv2.addWeighted(overlay, 0.78, out, 0.22, 0, out)
+
+    # Subtle 1px light pill border
+    border_col = (115, 108, 100)
+    cv2.line(out, (x1 + radius, y1), (x2 - radius, y1), border_col, 1, cv2.LINE_AA)
+    cv2.line(out, (x1 + radius, y2), (x2 - radius, y2), border_col, 1, cv2.LINE_AA)
+    cv2.ellipse(out, (x1 + radius, y1 + radius), (radius, radius), 0, 180, 270, border_col, 1, cv2.LINE_AA)
+    cv2.ellipse(out, (x2 - radius, y1 + radius), (radius, radius), 0, 270, 360, border_col, 1, cv2.LINE_AA)
+    cv2.ellipse(out, (x1 + radius, y2 - radius), (radius, radius), 0, 90, 180, border_col, 1, cv2.LINE_AA)
+    cv2.ellipse(out, (x2 - radius, y2 - radius), (radius, radius), 0, 0, 90, border_col, 1, cv2.LINE_AA)
+
+    # Status indicator dot (BGR)
+    if tone == "ok":
+        dot_color = (94, 197, 34)      # green
+    elif tone == "warn":
+        dot_color = (11, 158, 245)     # amber
+    else:
+        dot_color = (246, 130, 59)     # blue
+
+    dot_cx = x1 + pad_x + dot_r
+    dot_cy = (y1 + y2) // 2
+    cv2.circle(out, (dot_cx, dot_cy), dot_r, dot_color, -1, cv2.LINE_AA)
+
+    text_x = dot_cx + dot_r + dot_gap
+    text_y = y1 + pad_y + th
+    cv2.putText(out, text, (text_x, text_y), font, font_scale, (248, 250, 252), thickness, cv2.LINE_AA)
+    return out
+
+
+def _hud_rounded_rect(
+    img: np.ndarray,
+    x1: int,
+    y1: int,
+    x2: int,
+    y2: int,
+    radius: int,
+    fill: tuple[int, int, int] | None = None,
+    border: tuple[int, int, int] | None = None,
+    thickness: int = 1,
+) -> None:
+    if x2 <= x1 or y2 <= y1:
+        return
+    r = max(2, min(radius, (x2 - x1) // 2, (y2 - y1) // 2))
+    if fill is not None:
+        cv2.rectangle(img, (x1 + r, y1), (x2 - r, y2), fill, -1)
+        cv2.rectangle(img, (x1, y1 + r), (x2, y2 - r), fill, -1)
+        cv2.circle(img, (x1 + r, y1 + r), r, fill, -1, cv2.LINE_AA)
+        cv2.circle(img, (x2 - r, y1 + r), r, fill, -1, cv2.LINE_AA)
+        cv2.circle(img, (x1 + r, y2 - r), r, fill, -1, cv2.LINE_AA)
+        cv2.circle(img, (x2 - r, y2 - r), r, fill, -1, cv2.LINE_AA)
+    if border is not None:
+        cv2.line(img, (x1 + r, y1), (x2 - r, y1), border, thickness, cv2.LINE_AA)
+        cv2.line(img, (x1 + r, y2), (x2 - r, y2), border, thickness, cv2.LINE_AA)
+        cv2.line(img, (x1, y1 + r), (x1, y2 - r), border, thickness, cv2.LINE_AA)
+        cv2.line(img, (x2, y1 + r), (x2, y2 - r), border, thickness, cv2.LINE_AA)
+        cv2.ellipse(img, (x1 + r, y1 + r), (r, r), 0, 180, 270, border, thickness, cv2.LINE_AA)
+        cv2.ellipse(img, (x2 - r, y1 + r), (r, r), 0, 270, 360, border, thickness, cv2.LINE_AA)
+        cv2.ellipse(img, (x1 + r, y2 - r), (r, r), 0, 90, 180, border, thickness, cv2.LINE_AA)
+        cv2.ellipse(img, (x2 - r, y2 - r), (r, r), 0, 0, 90, border, thickness, cv2.LINE_AA)
+
+
+def _hud_text_left(
+    img: np.ndarray,
+    text: str,
+    x: int,
+    cy: int,
+    font_scale: float,
+    color: tuple[int, int, int],
+    thickness: int = 1,
+) -> int:
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    (tw, th), _ = cv2.getTextSize(text, font, font_scale, thickness)
+    ty = cy + th // 2
+    cv2.putText(img, text, (x, ty), font, font_scale, color, thickness, cv2.LINE_AA)
+    return x + tw
+
+
+def _hud_text_center(
+    img: np.ndarray,
+    text: str,
+    x1: int,
+    y1: int,
+    x2: int,
+    y2: int,
+    font_scale: float,
+    color: tuple[int, int, int],
+    thickness: int = 1,
+) -> None:
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    avail_w = max(20, x2 - x1 - 12)
+    (tw, th), _ = cv2.getTextSize(text, font, font_scale, thickness)
+    if tw > avail_w:
+        font_scale = max(0.32, font_scale * (avail_w / max(1, tw)))
+        (tw, th), _ = cv2.getTextSize(text, font, font_scale, thickness)
+    tx = x1 + max(0, (x2 - x1 - tw) // 2)
+    ty = y1 + (y2 - y1 + th) // 2
+    cv2.putText(img, text, (tx, ty), font, font_scale, color, thickness, cv2.LINE_AA)
+
+
+def _format_gesture_status_label(
+    current_mode: int,
+    gesture_status: str,
+    calib_seconds: int | None,
+) -> tuple[str, tuple[int, int, int]]:
+    # BGR palette matching BrowserDemoModal.tsx status text colors
+    text_secondary = (139, 116, 100)  # #64748B
+    success = (74, 163, 22)           # #16A34A
+    warning = (6, 119, 217)           # #D97706
+    if calib_seconds is not None:
+        return f"Capturing room in {calib_seconds}s", warning
+    if gesture_status == "paused":
+        return "Gestures paused", text_secondary
+    if gesture_status == "detected":
+        return GESTURE_DETECTED_LABELS[current_mode], success
+    if gesture_status == "activated":
+        return "Effect activated", text_secondary
+    if gesture_status == "completed":
+        return "Effect completed", success
+    if gesture_status == "unrecognised":
+        return "Gesture not recognised", warning
+    if gesture_status == "no_person":
+        return "Move into frame", warning
+    return "Waiting for gesture", text_secondary
+
+
+def render_live_hud(
+    frame_bgr: np.ndarray,
+    *,
+    current_mode: int,
+    vanished: bool,
+    gestures_enabled: bool,
+    sound_enabled: bool,
+    gesture_status: str,
+    calib_seconds: int | None,
+    toast_text: str | None,
+    toast_tone: str,
+    hover_action: str | None = None,
+) -> tuple[np.ndarray, list[tuple[str, int, int, int, int]]]:
+    """Builds the Screen 2 live desktop HUD mirroring BrowserDemoModal.tsx (preview only)."""
+    c_bg = (249, 246, 244)          # #F4F6F9
+    c_card = (255, 255, 255)        # #FFFFFF
+    c_subtle = (249, 245, 241)      # #F1F5F9
+    c_border = (240, 232, 226)      # #E2E8F0
+    c_border_strong = (225, 213, 203)  # #CBD5E1
+    c_text = (42, 23, 15)           # #0F172A
+    c_text_muted = (139, 116, 100)  # #64748B
+    c_accent = (235, 99, 37)        # #2563EB
+    c_accent_hover = (216, 78, 29)  # #1D4ED8
+    c_selected_bg = (255, 246, 239) # #EFF6FF
+    c_selected_bd = (253, 197, 147) # #93C5FD
+    c_success = (74, 163, 22)       # #16A34A
+    c_warning = (6, 119, 217)       # #D97706
+    c_error = (38, 38, 220)         # #DC2626
+    c_error_bg = (242, 242, 254)    # #FEF2F2
+    c_error_bd = (202, 202, 254)    # #FECACA
+    c_stage_bg = (20, 13, 9)        # #090D14
+
+    fh, fw = frame_bgr.shape[:2]
+    pad = 16
+    gap = 10
+    win_w = max(960, min(1140, fw + pad * 2))
+    stage_w = win_w - pad * 2
+    max_stage_h = 560
+    aspect = fw / max(1.0, float(fh))
+    stage_h = int(round(stage_w / aspect))
+    if stage_h > max_stage_h:
+        stage_h = max_stage_h
+    stage_h = max(320, stage_h)
+
+    status_h = 46
+    tabs_h = 46
+    dock_h = 52
+    win_h = pad + stage_h + gap + status_h + gap + tabs_h + gap + dock_h + pad
+
+    canvas = np.empty((win_h, win_w, 3), dtype=np.uint8)
+    canvas[:] = c_bg
+    hitboxes: list[tuple[str, int, int, int, int]] = []
+
+    sx1, sy1, sx2, sy2 = pad, pad, pad + stage_w, pad + stage_h
+    _hud_rounded_rect(canvas, sx1, sy1, sx2, sy2, 12, fill=c_stage_bg, border=c_border, thickness=1)
+
+    fit_scale = min(stage_w / max(1.0, float(fw)), stage_h / max(1.0, float(fh)))
+    disp_w = max(1, min(stage_w - 2, int(round(fw * fit_scale))))
+    disp_h = max(1, min(stage_h - 2, int(round(fh * fit_scale))))
+    if disp_w == fw and disp_h == fh:
+        vid_resized = frame_bgr
+    else:
+        interp = cv2.INTER_AREA if fit_scale < 1.0 else cv2.INTER_LINEAR
+        vid_resized = cv2.resize(frame_bgr, (disp_w, disp_h), interpolation=interp)
+
+    if calib_seconds is not None:
+        vid_shown = draw_feedback_toast(vid_resized, f"Capturing room in {calib_seconds}s", "warn")
+    elif toast_text:
+        vid_shown = draw_feedback_toast(vid_resized, toast_text, toast_tone)
+    else:
+        vid_shown = vid_resized
+
+    vx = sx1 + (stage_w - disp_w) // 2
+    vy = sy1 + (stage_h - disp_h) // 2
+    canvas[vy:vy + disp_h, vx:vx + disp_w] = vid_shown
+
+    by1 = sy2 + gap
+    by2 = by1 + status_h
+    bcy = (by1 + by2) // 2
+    _hud_rounded_rect(canvas, sx1, by1, sx2, by2, 10, fill=c_card, border=c_border, thickness=1)
+
+    rx = sx2 - 12
+    fs_w = 84
+    fs_rect = (rx - fs_w, bcy - 15, rx, bcy + 15)
+    _hud_rounded_rect(
+        canvas, *fs_rect, 7,
+        fill=c_subtle if hover_action == "fullscreen" else c_card,
+        border=c_border, thickness=1,
+    )
+    _hud_text_center(canvas, "Fullscreen", *fs_rect, 0.40, c_text, 1)
+    hitboxes.append(("fullscreen", *fs_rect))
+    rx = fs_rect[0] - 8
+
+    snd_w = 84
+    snd_rect = (rx - snd_w, bcy - 15, rx, bcy + 15)
+    _hud_rounded_rect(
+        canvas, *snd_rect, 7,
+        fill=c_subtle if hover_action == "toggle_sound" else c_card,
+        border=c_border, thickness=1,
+    )
+    _hud_text_center(
+        canvas,
+        "Sound On" if sound_enabled else "Muted",
+        *snd_rect, 0.40,
+        c_accent if sound_enabled else c_text_muted, 1,
+    )
+    hitboxes.append(("toggle_sound", *snd_rect))
+    rx = snd_rect[0] - 8
+
+    gst_w = 98
+    gst_rect = (rx - gst_w, bcy - 15, rx, bcy + 15)
+    _hud_rounded_rect(
+        canvas, *gst_rect, 7,
+        fill=c_subtle if hover_action == "toggle_gestures" else c_card,
+        border=c_border, thickness=1,
+    )
+    _hud_text_center(
+        canvas,
+        "Gestures On" if gestures_enabled else "Paused",
+        *gst_rect, 0.40,
+        c_accent if gestures_enabled else c_text_muted, 1,
+    )
+    hitboxes.append(("toggle_gestures", *gst_rect))
+
+    max_left_x = gst_rect[0] - 12
+    cur_x = sx1 + 14
+    dot_col = c_warning if calib_seconds is not None else c_success
+    cv2.circle(canvas, (cur_x + 4, bcy), 4, dot_col, -1, cv2.LINE_AA)
+    cur_x += 14
+    live_label = "Capturing" if calib_seconds is not None else "Camera Live"
+    status_label, status_col = _format_gesture_status_label(current_mode, gesture_status, calib_seconds)
+    cap_w = 92 if calib_seconds is not None else 0
+    reserve_cap = (cap_w + 10) if calib_seconds is not None else 0
+    text_budget = max(120, (max_left_x - cur_x) - reserve_cap)
+    s_scale = 0.42
+    full_str = f"{live_label}  |  {MODE_NAMES[current_mode]}  |  {status_label}"
+    (ftw, _), _ = cv2.getTextSize(full_str, cv2.FONT_HERSHEY_SIMPLEX, s_scale, 1)
+    if ftw > text_budget:
+        s_scale = max(0.32, s_scale * (text_budget / max(1, ftw)))
+
+    cur_x = _hud_text_left(canvas, live_label, cur_x, bcy, s_scale, c_text, 1)
+    cur_x = _hud_text_left(canvas, " | ", cur_x, bcy, s_scale * 0.92, c_border_strong, 1)
+    cur_x = _hud_text_left(canvas, MODE_NAMES[current_mode], cur_x, bcy, s_scale, c_text, 1)
+    cur_x = _hud_text_left(canvas, " | ", cur_x, bcy, s_scale * 0.92, c_border_strong, 1)
+    cur_x = _hud_text_left(canvas, status_label, cur_x, bcy, s_scale, status_col, 1)
+
+    if calib_seconds is not None and (cur_x + 10 + 70) <= max_left_x:
+        cx1 = cur_x + 10
+        cx2 = min(max_left_x, cx1 + cap_w)
+        cy1, cy2 = bcy - 13, bcy + 13
+        c_fill = c_selected_bg if hover_action != "capture_now" else (246, 232, 214)
+        _hud_rounded_rect(canvas, cx1, cy1, cx2, cy2, 6, fill=c_fill, border=c_selected_bd, thickness=1)
+        _hud_text_center(canvas, "Capture now", cx1, cy1, cx2, cy2, 0.38, c_accent, 1)
+        hitboxes.append(("capture_now", cx1, cy1, cx2, cy2))
+
+    ty1 = by2 + gap
+    ty2 = ty1 + tabs_h
+    _hud_rounded_rect(canvas, sx1, ty1, sx2, ty2, 10, fill=c_subtle, border=c_border, thickness=1)
+
+    tab_pad = 5
+    inner_w = (sx2 - sx1) - tab_pad * 2
+    tab_gap = 6
+    tab_w = (inner_w - tab_gap * 5) // 6
+    for i in range(1, 7):
+        tx1 = sx1 + tab_pad + (i - 1) * (tab_w + tab_gap)
+        tx2 = tx1 + tab_w if i < 6 else sx2 - tab_pad
+        ty_in1, ty_in2 = ty1 + tab_pad, ty2 - tab_pad
+        active = i == current_mode
+        hovered = hover_action == f"mode_{i}"
+        if active:
+            t_fill, t_bd, t_col = c_card, c_selected_bd, c_accent
+        elif hovered:
+            t_fill, t_bd, t_col = c_card, c_border, c_text
+        else:
+            t_fill, t_bd, t_col = c_subtle, None, c_text_muted
+        _hud_rounded_rect(canvas, tx1, ty_in1, tx2, ty_in2, 7, fill=t_fill, border=t_bd, thickness=1)
+        _hud_text_center(canvas, f"{i}  {MODE_SHORT_LABELS[i]}", tx1, ty_in1, tx2, ty_in2, 0.43, t_col, 1)
+        hitboxes.append((f"mode_{i}", tx1, ty_in1, tx2, ty_in2))
+
+    dy1 = ty2 + gap
+    dy2 = dy1 + dock_h
+    dcy = (dy1 + dy2) // 2
+    cv2.line(canvas, (sx1, dy1), (sx2, dy1), c_border, 1, cv2.LINE_AA)
+
+    back_rect = (sx1, dcy - 17, sx1 + 78, dcy + 17)
+    _hud_rounded_rect(
+        canvas, *back_rect, 8,
+        fill=c_subtle if hover_action == "back" else c_card,
+        border=c_border, thickness=1,
+    )
+    _hud_text_center(canvas, "Back", *back_rect, 0.43, c_text, 1)
+    hitboxes.append(("back", *back_rect))
+
+    reset_rect = (back_rect[2] + 8, dcy - 17, back_rect[2] + 122, dcy + 17)
+    _hud_rounded_rect(
+        canvas, *reset_rect, 8,
+        fill=c_subtle if hover_action == "reset_room" else c_card,
+        border=c_border_strong, thickness=1,
+    )
+    _hud_text_center(canvas, "Reset Room", *reset_rect, 0.43, c_text, 1)
+    hitboxes.append(("reset_room", *reset_rect))
+
+    stop_w = 112
+    stop_rect = (sx2 - stop_w, dcy - 19, sx2, dcy + 19)
+    _hud_rounded_rect(
+        canvas, *stop_rect, 8,
+        fill=c_error if hover_action == "stop" else c_error_bg,
+        border=c_error_bd, thickness=1,
+    )
+    _hud_text_center(
+        canvas, "Stop Camera", *stop_rect, 0.42,
+        (255, 255, 255) if hover_action == "stop" else c_error, 1,
+    )
+    hitboxes.append(("stop", *stop_rect))
+
+    trig_w = 148
+    trig_rect = (stop_rect[0] - 8 - trig_w, dcy - 19, stop_rect[0] - 8, dcy + 19)
+    _hud_rounded_rect(
+        canvas, *trig_rect, 8,
+        fill=c_accent_hover if hover_action == "trigger" else c_accent,
+        border=None,
+    )
+    _hud_text_center(
+        canvas, "Reappear" if vanished else "Trigger Effect",
+        *trig_rect, 0.45, (255, 255, 255), 1,
+    )
+    hitboxes.append(("trigger", *trig_rect))
+
+    hint_text = "1-6 Switch   Space Toggle   R Reset   G Gestures   M Mute"
+    avail_hint_w = (trig_rect[0] - 16) - (reset_rect[2] + 16)
+    (htw, _), _ = cv2.getTextSize(hint_text, cv2.FONT_HERSHEY_SIMPLEX, 0.37, 1)
+    if avail_hint_w > htw + 12:
+        _hud_text_center(
+            canvas, hint_text,
+            reset_rect[2] + 12, dcy - 14,
+            trig_rect[0] - 12, dcy + 14,
+            0.37, c_text_muted, 1,
+        )
+
+    return canvas, hitboxes
+
+
+def run(cfg: LaunchConfig, from_gui: bool = False) -> str:
+    """Runs live camera session. Returns 'back' to return to start screen or 'quit' to exit."""
     model_paths = ensure_models(verbose=True)
     sound_fx = SoundFX(enabled=cfg.sound_enabled)
     particle_fx = ParticleDissolveEffect(sound_fx=sound_fx)
@@ -1543,7 +1982,7 @@ def run(cfg: LaunchConfig, from_gui: bool = False) -> None:
     stream = CameraStream(cfg.camera_index, cfg.width, cfg.height, cfg.fps)
     if not stream.opened:
         print(f"[VanishCam] Failed to open camera index {cfg.camera_index}.", file=sys.stderr)
-        return
+        return "quit"
     stream.start()
 
     actual_w = stream.width
@@ -1559,17 +1998,20 @@ def run(cfg: LaunchConfig, from_gui: bool = False) -> None:
     y_grad = np.linspace(0.0, 1.0, infer_h, dtype=np.float32)[:, None]
     sweep_map = np.clip(x_grad * 0.72 + y_grad * 0.14 + noise_map * 0.14, 0.0, 1.0)
 
-    background = capture_clean_background(
-        stream,
-        sound_fx=sound_fx,
-        wait_seconds=0.25 if from_gui else 2.5,
-    )
-    if background is None:
-        stream.stop()
-        return
-    if background.shape[1] != actual_w or background.shape[0] != actual_h:
-        background = cv2.resize(background, (actual_w, actual_h))
-    bg_u16 = background.astype(np.uint16)
+    background: np.ndarray | None = None
+    bg_u16: np.ndarray | None = None
+    calib_end_time: float | None = None
+    calib_capture_now = False
+    if from_gui:
+        background = capture_clean_background(stream, sound_fx=sound_fx, wait_seconds=0.25)
+        if background is None:
+            stream.stop()
+            return "quit"
+        if background.shape[1] != actual_w or background.shape[0] != actual_h:
+            background = cv2.resize(background, (actual_w, actual_h))
+        bg_u16 = background.astype(np.uint16)
+    else:
+        calib_end_time = time.monotonic() + 2.7
 
     seg_opts = mp_vision.ImageSegmenterOptions(
         base_options=mp_python.BaseOptions(model_asset_path=str(model_paths["selfie_segmenter.tflite"])),
@@ -1596,12 +2038,39 @@ def run(cfg: LaunchConfig, from_gui: bool = False) -> None:
 
     window_name = "VanishCam"
     cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
-    cv2.resizeWindow(window_name, actual_w, actual_h)
+    init_win_w = max(960, min(1140, actual_w + 32))
+    init_stage_h = min(560, max(320, int(round((init_win_w - 32) / max(0.5, actual_w / max(1.0, actual_h))))))
+    cv2.resizeWindow(window_name, init_win_w, init_stage_h + 206)
     fullscreen = False
 
+    ui_state: dict = {
+        "hitboxes": [],
+        "hover": None,
+        "pending": None,
+    }
+
+    def on_mouse(event, mx, my, _flags, _param) -> None:
+        if fullscreen:
+            ui_state["hover"] = None
+            return
+        hit = None
+        for action, x1, y1, x2, y2 in ui_state["hitboxes"]:
+            if x1 <= mx <= x2 and y1 <= my <= y2:
+                hit = action
+                break
+        if event == cv2.EVENT_MOUSEMOVE:
+            ui_state["hover"] = hit
+        elif event == cv2.EVENT_LBUTTONDOWN and hit is not None:
+            ui_state["pending"] = hit
+
+    cv2.setMouseCallback(window_name, on_mouse)
+
     current_mode = cfg.mode
+    gestures_enabled = cfg.gestures_enabled
+    sound_enabled = cfg.sound_enabled
     vanished = False
     person_visibility = 1.0
+    effect_completed = True
     smooth_small_mask: np.ndarray | None = None
     last_trigger_time = 0.0
     gesture_cooldown = 1.15
@@ -1609,11 +2078,97 @@ def run(cfg: LaunchConfig, from_gui: bool = False) -> None:
     last_ts_ms = 0
     last_seq = -1
     frame_idx = 0
+    unrec_streak = 0
+    no_person_streak = 0
+    calib_samples: list[np.ndarray] = []
+
+    gesture_status = "waiting" if gestures_enabled else "paused"
+    toast_text: str | None = (
+        f"Room background captured - try {MODE_GESTURES[current_mode]}"
+        if bg_u16 is not None
+        else None
+    )
+    toast_tone = "ok"
+    toast_until = (time.monotonic() + 2.4) if toast_text else 0.0
+
+    def set_feedback(
+        text: str | None,
+        status: str | None = None,
+        tone: str = "info",
+        duration: float = 1.8,
+    ) -> None:
+        nonlocal toast_text, toast_tone, toast_until, gesture_status
+        toast_text = text
+        toast_tone = tone
+        if status is not None:
+            gesture_status = status
+        toast_until = (time.monotonic() + duration) if (text and duration > 0) else 0.0
+
+    def start_recapture_countdown() -> None:
+        nonlocal calib_end_time, calib_capture_now, vanished, person_visibility, effect_completed, no_person_streak
+        calib_samples.clear()
+        calib_capture_now = False
+        calib_end_time = time.monotonic() + 2.7
+        vanished = False
+        person_visibility = 1.0
+        effect_completed = True
+        no_person_streak = 0
+        particle_fx.reset()
+        goku_fx.reset()
+        snap_fx.reset()
+        glitch_fx.reset()
+        beam_fx.reset()
+
+    def switch_mode(new_mode: int) -> None:
+        nonlocal current_mode, vanished, person_visibility, effect_completed, unrec_streak, no_person_streak, gesture_status
+        if new_mode == current_mode:
+            return
+        current_mode = new_mode
+        vanished = False
+        person_visibility = 1.0
+        effect_completed = True
+        unrec_streak = 0
+        no_person_streak = 0
+        particle_fx.reset()
+        goku_fx.reset()
+        snap_fx.reset()
+        glitch_fx.reset()
+        beam_fx.reset()
+        gesture_status = "waiting" if gestures_enabled else "paused"
+        set_feedback(f"{MODE_NAMES[current_mode]} - try {MODE_GESTURES[current_mode]}", gesture_status, "info", 2.0)
+        print(f"[VanishCam] Switched to Mode {current_mode}: {MODE_NAMES[current_mode]}")
+
+    def toggle_gestures() -> None:
+        nonlocal gestures_enabled, unrec_streak, gesture_status
+        gestures_enabled = not gestures_enabled
+        unrec_streak = 0
+        gesture_status = "waiting" if gestures_enabled else "paused"
+        set_feedback(
+            "Gestures enabled" if gestures_enabled else "Gestures paused",
+            gesture_status,
+            "info",
+            1.2,
+        )
+
+    def toggle_sound() -> None:
+        nonlocal sound_enabled
+        sound_enabled = not sound_enabled
+        sound_fx.enabled = sound_enabled
+        set_feedback("Sound cues on" if sound_enabled else "Sound cues muted", None, "info", 1.1)
+
+    def toggle_fullscreen() -> None:
+        nonlocal fullscreen
+        fullscreen = not fullscreen
+        cv2.setWindowProperty(
+            window_name,
+            cv2.WND_PROP_FULLSCREEN,
+            cv2.WINDOW_FULLSCREEN if fullscreen else cv2.WINDOW_NORMAL,
+        )
 
     print(
         f"[VanishCam] Live ({actual_w}x{actual_h} @ {actual_fps}fps) | Mode {current_mode}: {MODE_NAMES[current_mode]}"
     )
-    print("[VanishCam] Keys: [1-6] Mode | [Space] Trigger | [R] Recapture BG | [F] Fullscreen | [Q/ESC] Quit")
+    print("[VanishCam] Keys: [1-6] Mode | [Space] Trigger | [R] Reset Room | [G] Gestures | [M] Mute | [F] Fullscreen | [Q/ESC] Quit")
 
     def run_segmentation(mp_img: mp.Image, segmenter, fresh: bool = False) -> np.ndarray:
         nonlocal smooth_small_mask, last_ts_ms
@@ -1630,13 +2185,16 @@ def run(cfg: LaunchConfig, from_gui: bool = False) -> None:
             smooth_small_mask = smooth_small_mask * 0.4 + raw_mask * 0.6
         return smooth_small_mask
 
-    def trigger_toggle(frame_bgr: np.ndarray, mp_img: mp.Image, segmenter) -> None:
-        nonlocal vanished, last_trigger_time
+    def trigger_toggle(frame_bgr: np.ndarray, mp_img: mp.Image, segmenter, source: str = "manual") -> None:
+        nonlocal vanished, effect_completed, last_trigger_time
+        if bg_u16 is None or calib_end_time is not None:
+            return
         now = time.monotonic()
         if now - last_trigger_time < 0.35:
             return
         last_trigger_time = now
         vanished = not vanished
+        effect_completed = False
 
         small_mask = run_segmentation(mp_img, segmenter, fresh=True)
         full_mask = cv2.resize(small_mask, (actual_w, actual_h), interpolation=cv2.INTER_LINEAR)
@@ -1662,6 +2220,13 @@ def run(cfg: LaunchConfig, from_gui: bool = False) -> None:
         elif current_mode == 6:
             beam_fx.trigger(cx, pw, vanished)
 
+        if source == "gesture":
+            set_feedback(GESTURE_DETECTED_LABELS[current_mode], "detected", "ok", 1.4)
+        else:
+            set_feedback("Effect activated" if vanished else "Reappearing", "activated", "info", 1.0)
+
+    exit_reason = "quit"
+
     with (
         mp_vision.ImageSegmenter.create_from_options(seg_opts) as segmenter,
         mp_vision.HandLandmarker.create_from_options(hand_opts) as hand_landmarker,
@@ -1675,8 +2240,13 @@ def run(cfg: LaunchConfig, from_gui: bool = False) -> None:
             if seq == last_seq:
                 key = cv2.waitKey(1) & 0xFF
                 if key in (ord("q"), ord("Q"), 27):
-                    break
+                    if fullscreen and key == 27:
+                        toggle_fullscreen()
+                    else:
+                        exit_reason = "quit"
+                        break
                 if cv2.getWindowProperty(window_name, cv2.WND_PROP_VISIBLE) < 1:
+                    exit_reason = "quit"
                     break
                 time.sleep(0.004)
                 continue
@@ -1695,50 +2265,119 @@ def run(cfg: LaunchConfig, from_gui: bool = False) -> None:
             small_rgb = cv2.cvtColor(small_bgr, cv2.COLOR_BGR2RGB)
             mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=small_rgb)
 
+            calib_seconds_display: int | None = None
+            if calib_end_time is not None:
+                remaining = calib_end_time - now
+                if remaining <= 0.45:
+                    calib_samples.append(frame.copy())
+                if calib_capture_now or remaining <= 0.0:
+                    if calib_samples:
+                        background = np.median(np.stack(calib_samples[-10:], axis=0), axis=0).astype(np.uint8)
+                    else:
+                        background = frame.copy()
+                    bg_u16 = background.astype(np.uint16)
+                    calib_samples.clear()
+                    calib_end_time = None
+                    calib_capture_now = False
+                    no_person_streak = 0
+                    sound_fx.play("ready")
+                    set_feedback(
+                        "Room background captured",
+                        "waiting" if gestures_enabled else "paused",
+                        "ok",
+                        1.7,
+                    )
+                else:
+                    calib_seconds_display = max(1, min(3, int(math.ceil(remaining / 0.9))))
+
+            target = 0.0 if vanished else 1.0
             if current_mode == 1:
                 speed = 1.9
-                target = 0.0 if vanished else 1.0
                 if person_visibility < target:
                     person_visibility = min(target, person_visibility + speed * dt)
                 elif person_visibility > target:
                     person_visibility = max(target, person_visibility - speed * dt)
             elif current_mode == 2:
-                target = 0.0 if vanished else 1.0
                 speed = 1.45 if vanished else 2.6
                 if person_visibility < target:
                     person_visibility = min(target, person_visibility + speed * dt)
                 elif person_visibility > target:
                     person_visibility = max(target, person_visibility - speed * dt)
             elif current_mode == 3:
-                person_visibility = 0.0 if vanished else 1.0
+                person_visibility = target
             elif current_mode == 4:
-                target = 0.0 if vanished else 1.0
                 speed = 1.25 if vanished else 2.4
                 if person_visibility < target:
                     person_visibility = min(target, person_visibility + speed * dt)
                 elif person_visibility > target:
                     person_visibility = max(target, person_visibility - speed * dt)
             elif current_mode == 5:
-                person_visibility = 0.0 if vanished else 1.0
+                person_visibility = target
             elif current_mode == 6:
-                target = 0.0 if vanished else 1.0
                 speed = 1.47
                 if person_visibility < target:
                     person_visibility = min(target, person_visibility + speed * dt)
                 elif person_visibility > target:
                     person_visibility = max(target, person_visibility - speed * dt)
 
-            if cfg.gestures_enabled and (frame_idx % 3 == 0) and (now - last_trigger_time) > gesture_cooldown:
-                last_ts_ms = max(last_ts_ms + 1, int(time.monotonic() * 1000))
-                hand_res = hand_landmarker.detect_for_video(mp_img, last_ts_ms)
-                face_res = None
-                if current_mode == 3 and hand_res.hand_landmarks:
-                    face_res = face_landmarker.detect_for_video(mp_img, last_ts_ms)
-                if detect_gesture(current_mode, hand_res, face_res):
-                    trigger_toggle(frame, mp_img, segmenter)
+            if (
+                not effect_completed
+                and abs(person_visibility - target) < 0.01
+                and not (current_mode == 6 and beam_fx.active)
+            ):
+                effect_completed = True
+                gesture_status = "completed"
+
+            if toast_text and toast_until > 0.0 and now >= toast_until:
+                toast_text = None
+                if gesture_status in ("detected", "unrecognised", "completed", "activated"):
+                    gesture_status = "waiting" if gestures_enabled else "paused"
+
+            if calib_end_time is None and bg_u16 is not None:
+                if gestures_enabled and (frame_idx % 3 == 0) and (now - last_trigger_time) > gesture_cooldown:
+                    last_ts_ms = max(last_ts_ms + 1, int(time.monotonic() * 1000))
+                    hand_res = hand_landmarker.detect_for_video(mp_img, last_ts_ms)
+                    hands = hand_res.hand_landmarks if hand_res else []
+                    face_res = None
+                    if current_mode == 3 and hands:
+                        face_res = face_landmarker.detect_for_video(mp_img, last_ts_ms)
+                    if detect_gesture(current_mode, hand_res, face_res):
+                        unrec_streak = 0
+                        trigger_toggle(frame, mp_img, segmenter, source="gesture")
+                    elif hands:
+                        unrec_streak += 1
+                        if unrec_streak == 8:
+                            set_feedback(
+                                f"Gesture not recognised - try {MODE_GESTURES[current_mode]}",
+                                "unrecognised",
+                                "warn",
+                                1.9,
+                            )
+                        elif unrec_streak > 22:
+                            unrec_streak = 0
+                    else:
+                        unrec_streak = 0
+
+                if not vanished and (frame_idx % 15 == 0):
+                    check_mask = run_segmentation(mp_img, segmenter)
+                    if float(np.mean(check_mask > 0.5)) < 0.04:
+                        no_person_streak += 1
+                        if no_person_streak == 2:
+                            set_feedback("Move into camera frame", "no_person", "warn", 0.0)
+                    else:
+                        if no_person_streak >= 2 and gesture_status == "no_person":
+                            set_feedback(
+                                None,
+                                "waiting" if gestures_enabled else "paused",
+                                "info",
+                                0.0,
+                            )
+                        no_person_streak = 0
 
             is_scanning_m6 = (current_mode == 6) and beam_fx.active
-            if (person_visibility >= 0.995) and not is_scanning_m6:
+            if bg_u16 is None or background is None or calib_end_time is not None:
+                output = frame
+            elif (person_visibility >= 0.995) and not is_scanning_m6:
                 output = frame
             elif (person_visibility <= 0.005) and not is_scanning_m6:
                 output = background.copy()
@@ -1774,58 +2413,98 @@ def run(cfg: LaunchConfig, from_gui: bool = False) -> None:
                 inv_u16 = 256 - a_u16
                 output = ((frame.astype(np.uint16) * a_u16 + bg_u16 * inv_u16) >> 8).astype(np.uint8)
 
-            if current_mode == 2:
-                output = particle_fx.update_and_render(output, dt)
-            elif current_mode == 3:
-                output = goku_fx.update_and_render(output, dt)
-            elif current_mode == 4:
-                output = snap_fx.update_and_render(output, dt)
-            elif current_mode == 5:
-                output = glitch_fx.update_and_render(output, dt)
-            elif current_mode == 6:
-                output = beam_fx.update_and_render(output, dt)
+            if calib_end_time is None:
+                if current_mode == 2:
+                    output = particle_fx.update_and_render(output, dt)
+                elif current_mode == 3:
+                    output = goku_fx.update_and_render(output, dt)
+                elif current_mode == 4:
+                    output = snap_fx.update_and_render(output, dt)
+                elif current_mode == 5:
+                    output = glitch_fx.update_and_render(output, dt)
+                elif current_mode == 6:
+                    output = beam_fx.update_and_render(output, dt)
 
             if vcam is not None:
                 vcam.send(output)
 
-            cv2.imshow(window_name, output)
+            if fullscreen:
+                ui_state["hitboxes"] = []
+                if calib_seconds_display is not None:
+                    preview = draw_feedback_toast(output, f"Capturing room in {calib_seconds_display}s", "warn")
+                elif toast_text:
+                    preview = draw_feedback_toast(output, toast_text, toast_tone)
+                else:
+                    preview = output
+            else:
+                preview, hitboxes = render_live_hud(
+                    output,
+                    current_mode=current_mode,
+                    vanished=vanished,
+                    gestures_enabled=gestures_enabled,
+                    sound_enabled=sound_enabled,
+                    gesture_status=gesture_status,
+                    calib_seconds=calib_seconds_display,
+                    toast_text=toast_text,
+                    toast_tone=toast_tone,
+                    hover_action=ui_state["hover"],
+                )
+                ui_state["hitboxes"] = hitboxes
+
+            cv2.imshow(window_name, preview)
+
+            pending = ui_state["pending"]
+            if pending is not None:
+                ui_state["pending"] = None
+                if pending.startswith("mode_"):
+                    switch_mode(int(pending.split("_")[1]))
+                elif pending == "trigger":
+                    trigger_toggle(frame, mp_img, segmenter, source="manual")
+                elif pending == "reset_room":
+                    start_recapture_countdown()
+                elif pending == "capture_now":
+                    calib_capture_now = True
+                elif pending == "toggle_gestures":
+                    toggle_gestures()
+                elif pending == "toggle_sound":
+                    toggle_sound()
+                elif pending == "fullscreen":
+                    toggle_fullscreen()
+                elif pending == "back":
+                    exit_reason = "back"
+                    break
+                elif pending == "stop":
+                    exit_reason = "quit"
+                    break
 
             key = cv2.waitKey(1) & 0xFF
             if key in (ord("q"), ord("Q"), 27):
-                break
+                if fullscreen and key == 27:
+                    toggle_fullscreen()
+                else:
+                    exit_reason = "quit"
+                    break
             if cv2.getWindowProperty(window_name, cv2.WND_PROP_VISIBLE) < 1:
+                exit_reason = "quit"
                 break
             if key in (ord("1"), ord("2"), ord("3"), ord("4"), ord("5"), ord("6")):
-                new_mode = int(chr(key))
-                if new_mode != current_mode:
-                    current_mode = new_mode
-                    vanished = False
-                    person_visibility = 1.0
-                    particle_fx.reset()
-                    goku_fx.reset()
-                    snap_fx.reset()
-                    glitch_fx.reset()
-                    beam_fx.reset()
-                    print(f"[VanishCam] Switched to Mode {current_mode}: {MODE_NAMES[current_mode]}")
+                switch_mode(int(chr(key)))
             elif key == ord(" "):
-                trigger_toggle(frame, mp_img, segmenter)
+                trigger_toggle(frame, mp_img, segmenter, source="manual")
             elif key in (ord("r"), ord("R")):
-                new_bg = capture_clean_background(stream, sound_fx=sound_fx, wait_seconds=2.5)
-                if new_bg is not None:
-                    background = cv2.resize(new_bg, (actual_w, actual_h))
-                    bg_u16 = background.astype(np.uint16)
+                start_recapture_countdown()
+            elif key in (ord("g"), ord("G")):
+                toggle_gestures()
+            elif key in (ord("m"), ord("M")):
+                toggle_sound()
             elif key in (ord("f"), ord("F")):
-                fullscreen = not fullscreen
-                cv2.setWindowProperty(
-                    window_name,
-                    cv2.WND_PROP_FULLSCREEN,
-                    cv2.WINDOW_FULLSCREEN if fullscreen else cv2.WINDOW_NORMAL,
-                )
+                toggle_fullscreen()
 
     if vcam is not None:
         vcam.close()
     stream.stop()
     cv2.destroyAllWindows()
+    return exit_reason
 
 
 def parse_args() -> tuple[LaunchConfig, bool]:
@@ -1855,6 +2534,14 @@ def parse_args() -> tuple[LaunchConfig, bool]:
 
 if __name__ == "__main__":
     initial_cfg, skip_gui = parse_args()
-    final_cfg = initial_cfg if skip_gui else show_start_screen(initial_cfg)
-    if final_cfg is not None:
-        run(final_cfg, from_gui=not skip_gui)
+    if skip_gui:
+        run(initial_cfg, from_gui=False)
+    else:
+        current_cfg = initial_cfg
+        while True:
+            final_cfg = show_start_screen(current_cfg)
+            if final_cfg is None:
+                break
+            current_cfg = final_cfg
+            if run(final_cfg, from_gui=True) != "back":
+                break
