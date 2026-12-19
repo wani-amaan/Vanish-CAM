@@ -8,10 +8,24 @@ Real-time local webcam disappearance effects for Windows desktop, live calls, an
 ![OpenCV](https://img.shields.io/badge/OpenCV-4.9%2B-5C3EE8?style=flat-square&logo=opencv&logoColor=white)
 ![OBS Virtual Camera](https://img.shields.io/badge/Output-OBS%20Virtual%20Camera-302E31?style=flat-square&logo=obsstudio&logoColor=white)
 ![Processing](https://img.shields.io/badge/Processing-100%25%20Local-16A34A?style=flat-square)
+![Live Demo](https://img.shields.io/badge/Browser%20Demo-GitHub%20Pages-1677D2?style=flat-square&logo=github&logoColor=white)
 
-[Features](#key-features) · [Project Structure](#project-structure) · [How to Run](#how-to-run) · [OBS Setup](#obs-virtual-camera-setup-zoom--meet--discord--teams) · [Effects](#effects--gesture-reference) · [Troubleshooting](#troubleshooting)
+**[Try Live in Your Browser →](https://wani-amaan.github.io/Vanish-CAM/)**
 
-VanishCam runs **100% locally** on your computer using MediaPipe Tasks for person segmentation, hand tracking, and face landmarks. The preview window and virtual camera stream remain completely clean—no menus, labels, or watermark overlays are ever drawn onto your video feed.
+[Try Live](#try-it-live-in-your-browser) · [Features](#key-features) · [Project Structure](#project-structure) · [How to Run](#how-to-run) · [OBS Setup](#obs-virtual-camera-setup-zoom--meet--discord--teams) · [Effects](#effects--gesture-reference) · [Privacy](#privacy--security) · [Troubleshooting](#troubleshooting)
+
+VanishCam runs **100% locally** on your device using MediaPipe Tasks for person segmentation, hand tracking, and face landmarks. The preview window and virtual camera stream remain completely clean—no menus, labels, or watermark overlays are ever drawn onto your video feed.
+
+---
+
+## Try It Live in Your Browser
+
+No installation required: **[wani-amaan.github.io/Vanish-CAM](https://wani-amaan.github.io/Vanish-CAM/)**
+
+- **Desktop & mobile support** — Works on Chrome, Edge, Firefox, and Safari with a responsive Light/Dark interface.
+- **No webcam? No problem** — Switch to **Demo Subject** to preview all six effects immediately.
+- **Mobile controls** — Defaults to the front camera on phones/tablets with a **Flip** button to toggle between front and rear lenses without reloading models.
+- **Use the Windows app** below if you want `OBS Virtual Camera` output for Zoom, Discord, Meet, or Teams.
 
 ---
 
@@ -34,6 +48,8 @@ VanishCam runs **100% locally** on your computer using MediaPipe Tasks for perso
     ├── run3.py              # Standalone hand & face landmark diagnostic demo
     ├── run_windows.bat      # One-click Windows setup & launcher (creates .venv, installs packages, runs app)
     ├── requirements.txt     # Python dependencies
+    ├── docs/
+    │   └── index.html       # Standalone browser demo hosted on GitHub Pages (100% client-side)
     ├── .gitignore           # Excludes .venv/, downloaded models/, generated WAVs, and __pycache__/
     ├── README.md            # Project documentation
     │
@@ -52,6 +68,7 @@ VanishCam runs **100% locally** on your computer using MediaPipe Tasks for perso
 | `setup_models.py` | Fetches `selfie_segmenter.tflite`, `hand_landmarker.task`, and `face_landmarker.task` into `models/` if missing. |
 | `run3.py` | Lightweight test utility for verifying MediaPipe face and hand landmark tracking independently of VanishCam effects. |
 | `run_windows.bat` | Automates virtual environment setup, `pip install`, model download, and launching `vanish_cam.py`. |
+| `docs/index.html` | Self-contained browser experience with all 6 effects, gesture tracking, synthesized Web Audio cues, Demo Subject mode, and mobile front/rear camera support. |
 
 ---
 
@@ -160,9 +177,18 @@ Skip the launcher or override defaults directly from the terminal:
 
 ---
 
+## Privacy & Security
+
+- **On-device processing:** Camera frames are never uploaded, recorded, or sent to any server in either the browser demo or the Windows desktop app.
+- **Minimal browser permissions:** Requests video only (`audio: false`), stores only your Light/Dark theme preference (`vc-theme`) in `localStorage`, and uses zero analytics or tracking cookies.
+- **External assets (browser demo):** Downloads Google Fonts, the MediaPipe Tasks WebAssembly runtime (`cdn.jsdelivr.net`), and MediaPipe `.tflite`/`.task` model files (`storage.googleapis.com`). None of those services receive your camera feed.
+
+---
+
 ## Troubleshooting
 
 - **Camera shows Disconnected / fails to open:** Close other apps using your webcam (Zoom, Discord, browser tabs, OBS) and restart VanishCam, or select a different device index under **Options**.
 - **Video looks soft or pixelated:** Default capture is `640x480`. Open **Options** and switch **Resolution** to `1280x720` or `1920x1080`, and ensure good front lighting.
 - **Ghosting or background artifacts:** Press `R` while standing completely out of frame to recapture a clean room plate, and avoid moving curtains or flickering lights behind you.
+- **Phone camera moves during effect:** Prop your phone on a desk or stand so the captured empty-room background stays aligned.
 - **`OBS Virtual Camera` not found:** Open OBS Studio once, toggle **Start Virtual Camera** on and off, close OBS, and relaunch VanishCam.
