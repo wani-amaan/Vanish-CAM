@@ -1,0 +1,846 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VanishCam — Live Browser Demo</title>
+  <style>
+    :root {
+      --bg: #F7F8FA;
+      --card: #FFFFFF;
+      --accent: #1677D2;
+      --accent-hover: #1263B0;
+      --selected-bg: #EFF6FF;
+      --selected-border: #93C5FD;
+      --text: #172033;
+      --muted: #64748B;
+      --border: #E5E7EB;
+      --ok: #16A34A;
+      --warn: #D97706;
+      --err: #DC2626;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .win {
+      width: 100%;
+      max-width: 900px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.12);
+      overflow: hidden;
+    }
+    .titlebar {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .mark {
+      width: 32px; height: 32px; border-radius: 8px;
+      background: var(--accent); color: #fff;
+      font-size: 12px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .title { font-size: 15px; font-weight: 700; line-height: 1.2; }
+    .subtitle { font-size: 12px; color: var(--muted); }
+    .pill-link {
+      font-size: 12px; color: var(--text); text-decoration: none;
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; white-space: nowrap;
+    }
+    .pill-link:hover { background: #EEF2F6; }
+    .body { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+    .steps {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px 14px; font-size: 12px; color: #475569;
+    }
+    .step-num {
+      display: inline-block; font-size: 11px; font-weight: 700;
+      color: var(--accent); background: var(--selected-bg);
+      padding: 1px 6px; border-radius: 4px; margin-right: 6px;
+      font-family: ui-monospace, monospace;
+    }
+    .grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+    }
+    @media (max-width: 720px) {
+      .steps { grid-template-columns: 1fr; }
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      text-align: left; background: var(--card);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; cursor: pointer; font: inherit;
+      transition: background 0.15s, border-color 0.15s;
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .card:hover { background: #F8FAFC; border-color: #CBD5E1; }
+    .card.active {
+      background: var(--selected-bg);
+      border-color: var(--selected-border);
+      box-shadow: 0 0 0 1px var(--selected-border);
+    }
+    .card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .card-id { font-size: 11px; font-weight: 700; color: var(--muted); font-family: ui-monospace, monospace; }
+    .card.active .card-id { color: var(--accent); }
+    .card-name { font-size: 14px; font-weight: 600; color: var(--text); }
+    .card-check { font-size: 12px; font-weight: 700; color: var(--accent); }
+    .card-desc { font-size: 12px; color: var(--muted); margin: 6px 0 10px; line-height: 1.4; }
+    .badge {
+      display: inline-block; font-size: 11px; font-weight: 500;
+      padding: 2px 8px; border-radius: 4px;
+      background: #F1F5F9; color: #475569;
+    }
+    .card.active .badge { background: #DBEAFE; color: var(--accent); }
+    .opts {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px 14px;
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 12px; font-size: 12px;
+    }
+    .seg {
+      display: inline-flex; background: #F1F5F9;
+      border: 1px solid #E2E8F0; border-radius: 6px; padding: 2px; gap: 2px;
+    }
+    .seg button {
+      border: 1px solid transparent; background: transparent;
+      color: var(--muted); font: inherit; font-size: 12px; font-weight: 500;
+      padding: 5px 10px; border-radius: 4px; cursor: pointer;
+    }
+    .seg button.active {
+      background: var(--card); color: var(--text); font-weight: 600;
+      border-color: #E2E8F0; box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+    .toggles { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .toggles label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: #334155; }
+    .footer {
+      border-top: 1px solid var(--border); padding-top: 12px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .hint { font-size: 12px; color: var(--muted); }
+    .btn {
+      border: 1px solid var(--border); background: var(--card);
+      color: var(--text); font: inherit; font-size: 13px; font-weight: 600;
+      padding: 8px 14px; border-radius: 8px; cursor: pointer;
+    }
+    .btn:hover { background: #F1F5F9; }
+    .btn:disabled { opacity: 0.55; cursor: wait; }
+    .btn-primary {
+      background: var(--accent); border-color: var(--accent); color: #fff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-dark { background: var(--text); border-color: var(--text); color: #fff; }
+    .btn-dark:hover { background: #0F172A; }
+    .stage {
+      width: 100%; aspect-ratio: 16 / 9; max-height: 60vh;
+      background: #020617; border: 1px solid var(--border);
+      border-radius: 8px; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .stage canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .statusbar {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 12px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; font-size: 12px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; background: var(--ok); }
+    .dot.warn { background: var(--warn); }
+    .mode-strip { display: flex; flex-wrap: wrap; gap: 6px; }
+    .mode-chip {
+      border: 1px solid var(--border); background: var(--card);
+      color: #475569; font: inherit; font-size: 12px; font-weight: 500;
+      padding: 5px 10px; border-radius: 6px; cursor: pointer;
+    }
+    .mode-chip.active {
+      background: var(--selected-bg); border-color: var(--selected-border);
+      color: var(--accent); font-weight: 600;
+    }
+    .error {
+      background: #FEF2F2; border: 1px solid #FECACA; color: var(--err);
+      border-radius: 8px; padding: 10px 12px; font-size: 12px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .hidden { display: none !important; }
+    kbd {
+      font-family: ui-monospace, monospace; font-size: 11px;
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 4px; padding: 1px 5px; color: var(--text);
+    }
+  </style>
+</head>
+<body>
+  <video id="webcam" class="hidden" playsinline muted></video>
+
+  <main class="win" aria-label="VanishCam Live Browser Demo">
+    <header class="titlebar">
+      <div class="brand">
+        <div class="mark" aria-hidden="true">VC</div>
+        <div>
+          <div class="title">VanishCam — Live Browser Demo</div>
+          <div class="subtitle">Runs 100% locally in your browser · No install required</div>
+        </div>
+      </div>
+      <a class="pill-link" href="https://github.com/wani-amaan/Vanish-CAM" target="_blank" rel="noopener">
+        Windows App &amp; Source
+      </a>
+    </header>
+
+    <section id="launcher" class="body">
+      <div class="steps">
+        <div><span class="step-num">01</span><strong>Pick an effect</strong> below (or press 1–6).</div>
+        <div><span class="step-num">02</span><strong>Allow camera</strong> and step out for 3s.</div>
+        <div><span class="step-num">03</span><strong>Show the sign</strong> (or press Space).</div>
+      </div>
+
+      <div id="cardGrid" class="grid"></div>
+
+      <div class="opts">
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+          <div class="seg" role="group" aria-label="Video source">
+            <button type="button" id="srcWebcam" class="active">My Webcam</button>
+            <button type="button" id="srcDemo">Demo Subject</button>
+          </div>
+          <div class="seg" role="group" aria-label="Resolution">
+            <button type="button" id="res640">640x480</button>
+            <button type="button" id="res1280" class="active">1280x720</button>
+          </div>
+        </div>
+        <div class="toggles">
+          <label><input type="checkbox" id="chkGestures" checked /> Hand gestures</label>
+          <label><input type="checkbox" id="chkSound" checked /> Sound cues</label>
+        </div>
+      </div>
+
+      <div id="errorBox" class="error hidden" role="alert">
+        <span id="errorText"></span>
+        <button type="button" class="btn" id="btnFallbackDemo">Run Demo Subject</button>
+      </div>
+
+      <div class="footer">
+        <div class="hint">Video never leaves your device. For OBS Virtual Camera in Zoom/Discord, use the Windows app.</div>
+        <button type="button" id="btnStart" class="btn btn-primary">Start with Camera</button>
+      </div>
+    </section>
+
+    <section id="liveView" class="body hidden">
+      <div id="stage" class="stage">
+        <canvas id="outCanvas"></canvas>
+      </div>
+
+      <div class="statusbar">
+        <div>
+          <span id="statusDot" class="dot"></span>
+          <span id="statusText">Ready</span>
+          <button type="button" id="btnCaptureNow" class="btn hidden" style="padding:3px 8px;font-size:11px;margin-left:8px;">Capture now</button>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" id="btnMute" class="btn" style="padding:4px 10px;font-size:12px;">Sound: On</button>
+          <button type="button" id="btnFs" class="btn" style="padding:4px 10px;font-size:12px;">Fullscreen (F)</button>
+        </div>
+      </div>
+
+      <div id="modeStrip" class="mode-strip"></div>
+
+      <div class="footer">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="btnBack" class="btn">Back</button>
+          <button type="button" id="btnReset" class="btn">Reset Room (R)</button>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <span class="hint"><kbd>1-6</kbd> Mode · <kbd>Space</kbd> Trigger · <kbd>R</kbd> Reset</span>
+          <button type="button" id="btnTrigger" class="btn btn-primary">Trigger Effect (Space)</button>
+          <button type="button" id="btnStop" class="btn btn-dark">Stop</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      FilesetResolver,
+      ImageSegmenter,
+      HandLandmarker,
+      FaceLandmarker
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/vision_bundle.mjs";
+
+    const WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/wasm";
+    const SELFIE_MODEL = "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite";
+    const HAND_MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task";
+    const FACE_MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task";
+
+    const MODES = [
+      { id: 1, name: "Normal Vanish", gesture: "Peace / V sign", desc: "Smooth S-curve crossfade dissolves your silhouette into the room.", sound: "vanish" },
+      { id: 2, name: "Particles", gesture: "Open palm", desc: "Stippled pixel breakup scatters your silhouette into drifting motes.", sound: "particles" },
+      { id: 3, name: "Goku Teleport", gesture: "Two fingers to forehead", desc: "Compresses your silhouette into a warp streak with a shockwave ring.", sound: "teleport" },
+      { id: 4, name: "Thanos Snap", gesture: "Snap / pinch", desc: "Diagonal erosion sweeps right-to-left with wind-blown ash motes.", sound: "snap" },
+      { id: 5, name: "Glitch Out", gesture: "Rock / horns sign", desc: "14 horizontal bands tear sideways with staggered block dropout.", sound: "glitch" },
+      { id: 6, name: "Beam Up", gesture: "Point up", desc: "Top-to-bottom scan bar erases your silhouette slice by slice.", sound: "beam" }
+    ];
+
+    const state = {
+      mode: 1, source: "webcam", res: "1280x720",
+      gestures: true, sound: true,
+      running: false, init: false, vanished: false, vis: 1,
+      bgReady: false, calibSec: null
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const videoEl = $("webcam");
+    const outCanvas = $("outCanvas");
+    const outCtx = outCanvas.getContext("2d");
+    const personCanvas = document.createElement("canvas");
+    const personCtx = personCanvas.getContext("2d");
+    const bgCanvas = document.createElement("canvas");
+    const bgCtx = bgCanvas.getContext("2d");
+    const maskCanvas = document.createElement("canvas");
+    const maskCtx = maskCanvas.getContext("2d");
+
+    let stream = null, vision = null, rafId = null, calibTimer = null;
+    let smoothMask = null, lastMask = null, spatial = null;
+    let lastTrigger = 0, lastTs = 0, prevMs = 0;
+
+    // Effect state
+    let particles = [];
+    let tpActive = false, tpAge = 0, tpDur = 0.36, tpCx = 0, tpCy = 0, tpSnap = null;
+    let glActive = false, glAge = 0, glDur = 0.48, glOrder = [], glSnap = null;
+    let bmActive = false, bmAge = 0, bmDur = 0.68, bmCx = 0, bmW = 200, bmVan = true;
+
+    // Web Audio synth cues
+    let audioCtx = null;
+    function playSound(name) {
+      if (!state.sound) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const beep = (f0, f1, dur, type, vol, delay = 0) => {
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(f0, now + delay);
+          if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(f1, now + delay + dur);
+          g.gain.setValueAtTime(0.001, now + delay);
+          g.gain.linearRampToValueAtTime(vol, now + delay + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
+          osc.connect(g); g.connect(audioCtx.destination);
+          osc.start(now + delay); osc.stop(now + delay + dur + 0.02);
+        };
+        if (name === "vanish") beep(520, 240, 0.42, "sine", 0.16);
+        else if (name === "beam") beep(260, 880, 0.55, "triangle", 0.14);
+        else if (name === "teleport") { beep(920, 210, 0.18, "sawtooth", 0.11); beep(140, 62, 0.24, "sine", 0.14, 0.06); }
+        else if (name === "particles" || name === "snap") {
+          const dur = name === "snap" ? 0.35 : 0.45;
+          const buf = audioCtx.createBuffer(1, Math.floor(audioCtx.sampleRate * dur), audioCtx.sampleRate);
+          const d = buf.getChannelData(0);
+          for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+          const src = audioCtx.createBufferSource();
+          src.buffer = buf;
+          const f = audioCtx.createBiquadFilter();
+          f.type = "bandpass"; f.frequency.value = name === "snap" ? 1800 : 1200;
+          const g = audioCtx.createGain(); g.gain.value = 0.2;
+          src.connect(f); f.connect(g); g.connect(audioCtx.destination);
+          src.start(now);
+        } else if (name === "glitch") {
+          [420, 1280, 310, 1640, 690].forEach((fr, i) => beep(fr, fr, 0.045, "square", 0.07, i * 0.05));
+        } else if (name === "ready") {
+          beep(587, 587, 0.18, "sine", 0.11, 0);
+          beep(880, 880, 0.22, "sine", 0.11, 0.08);
+        }
+      } catch {}
+    }
+
+    function buildSpatial(mw, mh) {
+      const len = mw * mh;
+      const noiseMap = new Float32Array(len);
+      const sweepMap = new Float32Array(len);
+      let seed = 1337;
+      for (let y = 0; y < mh; y++) {
+        const yg = y / Math.max(1, mh - 1);
+        for (let x = 0; x < mw; x++) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const n = seed / 4294967296;
+          const xg = 1 - x / Math.max(1, mw - 1);
+          const i = y * mw + x;
+          noiseMap[i] = n;
+          sweepMap[i] = Math.min(1, Math.max(0, xg * 0.72 + yg * 0.14 + n * 0.14));
+        }
+      }
+      return { mw, mh, noiseMap, sweepMap };
+    }
+
+    function drawDemoRoom(ctx, w, h) {
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, "#CBD5E1"); g.addColorStop(0.68, "#94A3B8");
+      g.addColorStop(0.69, "#475569"); g.addColorStop(1, "#334155");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = "#F8FAFC"; ctx.fillRect(w * 0.14, h * 0.16, w * 0.18, h * 0.24);
+      ctx.strokeStyle = "#1E293B"; ctx.lineWidth = 4;
+      ctx.strokeRect(w * 0.14, h * 0.16, w * 0.18, h * 0.24);
+      ctx.fillStyle = "#1E293B"; ctx.fillRect(w * 0.72, h * 0.56, w * 0.22, h * 0.13);
+      ctx.fillStyle = "#64748B"; ctx.fillRect(w * 0.76, h * 0.42, w * 0.14, h * 0.14);
+    }
+
+    function drawDemoSubject(ctx, w, h, t) {
+      const cx = w * 0.5 + Math.sin(t * 1.1) * 14;
+      const cy = h * 0.58 + Math.cos(t * 2.1) * 4;
+      const s = h / 720;
+      ctx.save(); ctx.translate(cx, cy); ctx.scale(s, s);
+      ctx.fillStyle = "#1D4ED8"; ctx.beginPath(); ctx.roundRect(-92, -30, 184, 240, 44); ctx.fill();
+      ctx.fillStyle = "#F8FAFC"; ctx.beginPath(); ctx.moveTo(-26, -30); ctx.lineTo(0, 38); ctx.lineTo(26, -30); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#E2A986"; ctx.fillRect(-20, -68, 40, 44);
+      ctx.beginPath(); ctx.ellipse(0, -112, 54, 66, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#0F172A"; ctx.beginPath(); ctx.ellipse(0, -148, 56, 36, 0, Math.PI, Math.PI * 2); ctx.fill();
+      ctx.save(); ctx.translate(92, 12); ctx.rotate(-0.3 + Math.sin(t * 3) * 0.14);
+      ctx.fillStyle = "#1D4ED8"; ctx.beginPath(); ctx.roundRect(-14, -14, 34, 118, 16); ctx.fill();
+      ctx.fillStyle = "#E2A986"; ctx.beginPath(); ctx.arc(3, 112, 17, 0, Math.PI * 2); ctx.fill();
+      ctx.restore(); ctx.restore();
+      return { cx, cy: cy - 30 * s, ph: 380 * s };
+    }
+
+    function fingerExt(lm, tip, pip) {
+      const w = lm[0];
+      return Math.hypot(lm[tip].x - w.x, lm[tip].y - w.y) > Math.hypot(lm[pip].x - w.x, lm[pip].y - w.y) * 1.12;
+    }
+
+    function detectGesture(mode, hands, faces) {
+      if (!hands || !hands.length) return false;
+      if (mode === 1) return hands.some((lm) => fingerExt(lm, 8, 6) && fingerExt(lm, 12, 10) && !fingerExt(lm, 16, 14) && !fingerExt(lm, 20, 18));
+      if (mode === 2) return hands.some((lm) => fingerExt(lm, 8, 6) && fingerExt(lm, 12, 10) && fingerExt(lm, 16, 14) && fingerExt(lm, 20, 18) && Math.hypot(lm[4].x - lm[9].x, lm[4].y - lm[9].y) > 0.11);
+      if (mode === 3) {
+        if (!faces || !faces.length) return false;
+        const f = faces[0][10];
+        return hands.some((lm) => fingerExt(lm, 8, 6) && fingerExt(lm, 12, 10) && Math.hypot(lm[8].x - f.x, lm[8].y - f.y) < 0.18);
+      }
+      if (mode === 4) return hands.some((lm) => Math.hypot(lm[4].x - lm[12].x, lm[4].y - lm[12].y) < 0.06 && !fingerExt(lm, 16, 14) && !fingerExt(lm, 20, 18));
+      if (mode === 5) return hands.some((lm) => fingerExt(lm, 8, 6) && !fingerExt(lm, 12, 10) && !fingerExt(lm, 16, 14) && fingerExt(lm, 20, 18));
+      if (mode === 6) return hands.some((lm) => fingerExt(lm, 8, 6) && !fingerExt(lm, 12, 10) && !fingerExt(lm, 16, 14) && !fingerExt(lm, 20, 18) && lm[8].y < lm[0].y - 0.12);
+      return false;
+    }
+
+    async function loadVision() {
+      if (vision) return vision;
+      const fs = await FilesetResolver.forVisionTasks(WASM_URL);
+      const make = (delegate) => Promise.all([
+        ImageSegmenter.createFromOptions(fs, { baseOptions: { modelAssetPath: SELFIE_MODEL, delegate }, runningMode: "VIDEO", outputCategoryMask: false, outputConfidenceMasks: true }),
+        HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: HAND_MODEL, delegate }, runningMode: "VIDEO", numHands: 2, minHandDetectionConfidence: 0.5, minTrackingConfidence: 0.5 }),
+        FaceLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: FACE_MODEL, delegate }, runningMode: "VIDEO", numFaces: 1, minFaceDetectionConfidence: 0.5, minTrackingConfidence: 0.5 })
+      ]);
+      let seg, hand, face;
+      try { [seg, hand, face] = await make("GPU"); } catch { [seg, hand, face] = await make("CPU"); }
+      vision = { seg, hand, face };
+      return vision;
+    }
+
+    function resetEffects() {
+      particles = []; tpActive = false; tpSnap = null; glActive = false; glSnap = null; bmActive = false;
+    }
+
+    function spawnParticles(isSnap, vanishing) {
+      particles = [];
+      if (!vanishing) return;
+      const w = outCanvas.width, h = outCanvas.height;
+      const pdata = personCtx.getImageData(0, 0, w, h).data;
+      const count = isSnap ? 950 : 1100;
+      const m = lastMask;
+      for (let k = 0; k < count * 5 && particles.length < count; k++) {
+        const px = Math.floor(Math.random() * w);
+        const py = Math.floor(Math.random() * h);
+        if (m) {
+          const mx = Math.floor((px / w) * m.w);
+          const my = Math.floor((py / h) * m.h);
+          if (m.data[my * m.w + mx] < 0.5) continue;
+        }
+        const i = (py * w + px) * 4;
+        if (pdata[i + 3] < 40) continue;
+        let r = pdata[i], g = pdata[i + 1], b = pdata[i + 2];
+        let vx, vy, age = 0, life;
+        if (isSnap) {
+          const xNorm = px / w;
+          age = -(1 - xNorm) * 0.55;
+          const amber = Math.random() < 0.14;
+          if (amber) { r = 214; g = 148; b = 78; } else { const gr = (r + g + b) / 3 * 0.45; r = gr + 20; g = gr + 16; b = gr + 12; }
+          vx = 70 + Math.random() * 140; vy = -25 - Math.random() * 55; life = 0.75 + Math.random() * 0.65;
+        } else {
+          vx = (Math.random() - 0.5) * 90; vy = -40 - Math.random() * 90; life = 0.55 + Math.random() * 0.55;
+        }
+        particles.push({ x: px, y: py, vx, vy, r, g, b, age, life, size: Math.random() < 0.45 ? 2 : 1 });
+      }
+    }
+
+    function snapshotPerson() {
+      const c = document.createElement("canvas");
+      c.width = outCanvas.width; c.height = outCanvas.height;
+      c.getContext("2d").drawImage(personCanvas, 0, 0);
+      return c;
+    }
+
+    function triggerToggle() {
+      const now = performance.now();
+      if (now - lastTrigger < 380) return;
+      lastTrigger = now;
+      state.vanished = !state.vanished;
+      const mInfo = MODES.find((m) => m.id === state.mode);
+      playSound(mInfo.sound);
+      $("btnTrigger").textContent = state.vanished ? "Reappear (Space)" : "Trigger Effect (Space)";
+
+      const w = outCanvas.width, h = outCanvas.height;
+      let cx = w / 2, cy = h / 2, pw = w * 0.34;
+      if (lastMask) {
+        let sx = 0, sy = 0, cnt = 0, mn = lastMask.w, mx = 0;
+        for (let y = 0; y < lastMask.h; y += 2) {
+          for (let x = 0; x < lastMask.w; x += 2) {
+            if (lastMask.data[y * lastMask.w + x] > 0.5) {
+              sx += x; sy += y; cnt++; if (x < mn) mn = x; if (x > mx) mx = x;
+            }
+          }
+        }
+        if (cnt > 20) {
+          cx = (sx / cnt / lastMask.w) * w;
+          cy = (sy / cnt / lastMask.h) * h;
+          pw = Math.max(120, ((mx - mn) / lastMask.w) * w);
+        }
+      }
+
+      if (state.mode === 2) spawnParticles(false, state.vanished);
+      else if (state.mode === 3) { tpActive = true; tpAge = 0; tpCx = cx; tpCy = cy; tpSnap = state.vanished ? snapshotPerson() : null; }
+      else if (state.mode === 4) spawnParticles(true, state.vanished);
+      else if (state.mode === 5) {
+        glActive = true; glAge = 0;
+        glOrder = Array.from({ length: 14 }, (_, i) => i).sort(() => Math.random() - 0.5);
+        glSnap = state.vanished ? snapshotPerson() : null;
+      } else if (state.mode === 6) {
+        bmActive = true; bmAge = 0; bmCx = cx; bmW = Math.max(130, Math.min(320, pw * 1.15)); bmVan = state.vanished;
+      }
+    }
+
+    function updateUI() {
+      const grid = $("cardGrid");
+      grid.innerHTML = "";
+      const strip = $("modeStrip");
+      strip.innerHTML = "";
+      MODES.forEach((m) => {
+        const active = m.id === state.mode;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "card" + (active ? " active" : "");
+        btn.innerHTML =
+          '<div><div class="card-top"><div><span class="card-id">0' + m.id + '</span> <span class="card-name">' + m.name +
+          '</span></div>' + (active ? '<span class="card-check">✓</span>' : '') +
+          '</div><p class="card-desc">' + m.desc + '</p></div><div><span class="badge">' + m.gesture + '</span></div>';
+        btn.onclick = () => selectMode(m.id);
+        grid.appendChild(btn);
+
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "mode-chip" + (active ? " active" : "");
+        chip.textContent = m.id + " · " + m.name;
+        chip.onclick = () => selectMode(m.id);
+        strip.appendChild(chip);
+      });
+      $("srcWebcam").classList.toggle("active", state.source === "webcam");
+      $("srcDemo").classList.toggle("active", state.source === "demo");
+      $("res640").classList.toggle("active", state.res === "640x480");
+      $("res1280").classList.toggle("active", state.res === "1280x720");
+      $("btnStart").textContent = state.source === "webcam" ? "Start with Camera" : "Start Demo Subject";
+      $("btnMute").textContent = state.sound ? "Sound: On" : "Sound: Off";
+      updateStatus();
+    }
+
+    function updateStatus() {
+      const m = MODES.find((x) => x.id === state.mode);
+      const dot = $("statusDot");
+      const capBtn = $("btnCaptureNow");
+      if (state.init) {
+        dot.className = "dot warn";
+        $("statusText").textContent = "Loading local vision models...";
+        capBtn.classList.add("hidden");
+      } else if (state.calibSec !== null) {
+        dot.className = "dot warn";
+        $("statusText").textContent = "Step out of frame — capturing clean room in " + state.calibSec + "s";
+        capBtn.classList.remove("hidden");
+      } else {
+        dot.className = "dot";
+        $("statusText").textContent = m.name + " · " + (state.source === "demo" ? "Demo mode" : m.gesture);
+        capBtn.classList.add("hidden");
+      }
+    }
+
+    function selectMode(id) {
+      state.mode = id; state.vanished = false; state.vis = 1; resetEffects();
+      $("btnTrigger").textContent = "Trigger Effect (Space)";
+      updateUI();
+    }
+
+    function captureBg() {
+      const w = outCanvas.width, h = outCanvas.height;
+      bgCanvas.width = w; bgCanvas.height = h;
+      if (state.source === "demo") {
+        drawDemoRoom(bgCtx, w, h); state.bgReady = true; return;
+      }
+      if (videoEl.readyState >= 2) {
+        bgCtx.save(); bgCtx.translate(w, 0); bgCtx.scale(-1, 1);
+        bgCtx.drawImage(videoEl, 0, 0, w, h); bgCtx.restore();
+        state.bgReady = true; playSound("ready");
+      }
+    }
+
+    function startCountdown() {
+      if (calibTimer) { clearInterval(calibTimer); calibTimer = null; }
+      if (state.source === "demo") { captureBg(); updateStatus(); return; }
+      state.bgReady = false; state.calibSec = 3; updateStatus();
+      calibTimer = setInterval(() => {
+        state.calibSec -= 1;
+        if (state.calibSec <= 0) {
+          clearInterval(calibTimer); calibTimer = null; state.calibSec = null; captureBg();
+        }
+        updateStatus();
+      }, 900);
+    }
+
+    function renderOverlays(w, h, dt) {
+      if (particles.length) {
+        const alive = [];
+        for (const p of particles) {
+          p.age += dt;
+          if (p.age < 0) { alive.push(p); continue; }
+          if (p.age >= p.life) continue;
+          p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.965; p.vy -= 22 * dt;
+          outCtx.fillStyle = "rgba(" + p.r + "," + p.g + "," + p.b + "," + (1 - p.age / p.life) + ")";
+          outCtx.beginPath(); outCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2); outCtx.fill();
+          alive.push(p);
+        }
+        particles = alive;
+      }
+      if (tpActive) {
+        tpAge += dt;
+        if (tpAge >= tpDur) { tpActive = false; tpSnap = null; }
+        else {
+          const t = tpAge / tpDur;
+          if (tpSnap && t < 0.55) {
+            const lt = t / 0.55;
+            outCtx.save(); outCtx.globalAlpha = Math.max(0, 1 - lt * 0.85);
+            outCtx.translate(tpCx, tpCy); outCtx.scale(Math.max(0.03, 1 - Math.pow(lt, 0.7) * 0.97), 1 + lt * 0.65);
+            outCtx.translate(-tpCx, -tpCy); outCtx.drawImage(tpSnap, 0, 0); outCtx.restore();
+          }
+          const r = Math.max(6, Math.min(w, h) * 0.34 * Math.pow(t, 0.55));
+          outCtx.strokeStyle = "rgba(235,240,248," + ((1 - t) * 0.6) + ")";
+          outCtx.lineWidth = Math.max(1, 4 * (1 - t));
+          outCtx.beginPath(); outCtx.arc(tpCx, tpCy, r, 0, Math.PI * 2); outCtx.stroke();
+        }
+      }
+      if (glActive) {
+        glAge += dt;
+        if (glAge >= glDur) { glActive = false; glSnap = null; }
+        else {
+          const t = glAge / glDur;
+          if (glSnap && t < 0.85) {
+            const nb = 14, bh = Math.ceil(h / nb), drop = Math.floor((t / 0.85) * nb);
+            for (let idx = 0; idx < glOrder.length; idx++) {
+              if (idx < drop) continue;
+              const bId = glOrder[idx], sy = bId * bh;
+              const shift = Math.random() < 0.55 ? (Math.random() - 0.5) * 76 : 0;
+              outCtx.drawImage(glSnap, 0, sy, w, bh, shift, sy, w, bh);
+            }
+          }
+          outCtx.fillStyle = "rgba(225,232,240,0.5)";
+          for (let i = 0; i < 3; i++) outCtx.fillRect(0, Math.random() * (h - 2), w, 2);
+        }
+      }
+      if (bmActive) {
+        bmAge += dt;
+        if (bmAge >= bmDur) { bmActive = false; }
+        else {
+          const t = bmAge / bmDur;
+          const scanT = bmVan ? t : 1 - t;
+          const sy = scanT * h;
+          const x1 = Math.max(0, bmCx - bmW * 0.5), x2 = Math.min(w, bmCx + bmW * 0.5);
+          outCtx.fillStyle = "rgba(175,220,245," + (0.24 * (1 - Math.abs(t - 0.5) * 0.5)) + ")";
+          outCtx.fillRect(x1, Math.max(0, sy - 16), Math.max(10, x2 - x1), 32);
+          outCtx.strokeStyle = "rgba(240,250,255,0.92)"; outCtx.lineWidth = 2;
+          outCtx.beginPath(); outCtx.moveTo(x1, sy); outCtx.lineTo(x2, sy); outCtx.stroke();
+        }
+      }
+    }
+
+    function loop(nowMs) {
+      if (!state.running) return;
+      const dt = Math.max(0.001, Math.min(0.1, (nowMs - prevMs) / 1000));
+      prevMs = nowMs;
+      const w = outCanvas.width, h = outCanvas.height;
+      const target = state.vanished ? 0 : 1;
+      const speed = state.mode === 1 ? 1.9 : state.mode === 2 ? (state.vanished ? 1.45 : 2.6) : state.mode === 4 ? (state.vanished ? 1.25 : 2.4) : state.mode === 6 ? 1.47 : 999;
+      if (state.mode === 3 || state.mode === 5) state.vis = target;
+      else state.vis = state.vis < target ? Math.min(target, state.vis + speed * dt) : Math.max(target, state.vis - speed * dt);
+
+      if (state.bgReady) outCtx.drawImage(bgCanvas, 0, 0, w, h);
+      else if (state.source === "demo") drawDemoRoom(outCtx, w, h);
+      else { outCtx.fillStyle = "#0F172A"; outCtx.fillRect(0, 0, w, h); }
+
+      const isScan = state.mode === 6 && bmActive;
+      const scanFrac = bmActive ? (bmVan ? bmAge / bmDur : 1 - bmAge / bmDur) : (state.vanished ? 1 : 0);
+
+      if (state.source === "demo") {
+        personCtx.clearRect(0, 0, w, h);
+        const { cx, cy, ph } = drawDemoSubject(personCtx, w, h, nowMs / 1000);
+        const mw = 160, mh = 90, syn = new Float32Array(mw * mh);
+        for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) {
+          syn[y * mw + x] = Math.abs((x / mw) * w - cx) < w * 0.14 && (y / mh) * h > cy - ph * 0.52 && (y / mh) * h < cy + ph * 0.52 ? 0.92 : 0;
+        }
+        lastMask = { data: syn, w: mw, h: mh };
+        if (state.vis > 0.005 || isScan) {
+          outCtx.save();
+          if (isScan) { const sy = Math.max(0, Math.min(h, scanFrac * h)); outCtx.beginPath(); outCtx.rect(0, sy, w, h - sy); outCtx.clip(); }
+          else if (state.mode === 4 && state.vis < 0.995) { outCtx.beginPath(); outCtx.rect(0, 0, w * (0.2 + state.vis * 0.65), h); outCtx.clip(); }
+          else if (state.mode === 1) outCtx.globalAlpha = state.vis * state.vis * (3 - 2 * state.vis);
+          else outCtx.globalAlpha = state.vis;
+          outCtx.drawImage(personCanvas, 0, 0, w, h); outCtx.restore();
+        }
+      } else if (videoEl.readyState >= 2) {
+        personCtx.save(); personCtx.clearRect(0, 0, w, h);
+        personCtx.translate(w, 0); personCtx.scale(-1, 1);
+        personCtx.drawImage(videoEl, 0, 0, w, h); personCtx.restore();
+
+        if (!state.bgReady || !vision) {
+          outCtx.drawImage(personCanvas, 0, 0, w, h);
+        } else {
+          const ts = Math.max(lastTs + 1, Math.floor(nowMs)); lastTs = ts;
+          const segRes = vision.seg.segmentForVideo(personCanvas, ts);
+          const cms = segRes.confidenceMasks;
+          if (cms && cms.length) {
+            const mo = cms.length > 1 ? cms[1] : cms[0];
+            const raw = mo.getAsFloat32Array(), mw = mo.width, mh = mo.height;
+            if (!smoothMask || smoothMask.length !== raw.length) smoothMask = new Float32Array(raw);
+            else for (let i = 0; i < raw.length; i++) smoothMask[i] = smoothMask[i] * 0.45 + raw[i] * 0.55;
+            lastMask = { data: smoothMask, w: mw, h: mh };
+            if (!spatial || spatial.mw !== mw || spatial.mh !== mh) spatial = buildSpatial(mw, mh);
+
+            if (state.vis >= 0.995 && !isScan) outCtx.drawImage(personCanvas, 0, 0, w, h);
+            else if (state.vis > 0.005 || isScan) {
+              if (maskCanvas.width !== mw || maskCanvas.height !== mh) { maskCanvas.width = mw; maskCanvas.height = mh; }
+              const img = maskCtx.createImageData(mw, mh), d = img.data;
+              for (let y = 0; y < mh; y++) {
+                const scanRow = Math.round(scanFrac * mh);
+                const rm = state.mode === 6 ? (y < scanRow ? 0 : y === scanRow && scanRow > 0 ? 0.45 : 1) : 1;
+                for (let x = 0; x < mw; x++) {
+                  const i = y * mw + x;
+                  let a = smoothMask[i];
+                  if (state.mode === 1) a *= state.vis * state.vis * (3 - 2 * state.vis);
+                  else if (state.mode === 2) a *= Math.max(0, Math.min(1, (spatial.noiseMap[i] - (1 - state.vis) * 1.15) * 7));
+                  else if (state.mode === 4) a *= Math.max(0, Math.min(1, (spatial.sweepMap[i] - (1 - state.vis) * 1.12) * 9));
+                  else if (state.mode === 6) a *= rm;
+                  else a *= state.vis;
+                  const p = i * 4; d[p] = 255; d[p + 1] = 255; d[p + 2] = 255; d[p + 3] = Math.max(0, Math.min(255, Math.round(a * 255)));
+                }
+              }
+              maskCtx.putImageData(img, 0, 0);
+              personCtx.save(); personCtx.globalCompositeOperation = "destination-in";
+              personCtx.filter = "blur(2px)"; personCtx.drawImage(maskCanvas, 0, 0, w, h); personCtx.restore();
+              outCtx.drawImage(personCanvas, 0, 0, w, h);
+            }
+          }
+          segRes.close();
+          if (state.gestures && nowMs - lastTrigger > 1350) {
+            const hr = vision.hand.detectForVideo(personCanvas, ts);
+            const fr = state.mode === 3 ? vision.face.detectForVideo(personCanvas, ts) : null;
+            if (detectGesture(state.mode, hr.landmarks || [], fr ? fr.faceLandmarks || [] : [])) triggerToggle();
+          }
+        }
+      }
+      renderOverlays(w, h, dt);
+      rafId = requestAnimationFrame(loop);
+    }
+
+    function stop() {
+      state.running = false; state.init = false; state.bgReady = false; state.vanished = false; state.vis = 1;
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      if (calibTimer) { clearInterval(calibTimer); calibTimer = null; }
+      state.calibSec = null;
+      if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+      videoEl.srcObject = null;
+      resetEffects(); smoothMask = null; lastMask = null;
+      $("liveView").classList.add("hidden");
+      $("launcher").classList.remove("hidden");
+      updateUI();
+    }
+
+    async function start(forceSource) {
+      if (forceSource) state.source = forceSource;
+      $("errorBox").classList.add("hidden");
+      const [w, h] = state.res.split("x").map(Number);
+      outCanvas.width = w; outCanvas.height = h;
+      personCanvas.width = w; personCanvas.height = h;
+      state.running = true; state.init = state.source === "webcam";
+      $("launcher").classList.add("hidden");
+      $("liveView").classList.remove("hidden");
+      updateUI();
+
+      if (state.source === "webcam") {
+        try {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("Camera API unavailable in this browser.");
+          stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 } }, audio: false });
+          videoEl.srcObject = stream;
+          await videoEl.play();
+          await loadVision();
+        } catch (err) {
+          stop();
+          $("errorText").textContent = (err && err.message ? err.message : "Camera access failed.") + " Try Demo Subject to preview all 6 effects without a webcam.";
+          $("errorBox").classList.remove("hidden");
+          return;
+        }
+      }
+      state.init = false; prevMs = performance.now();
+      startCountdown(); updateUI();
+      rafId = requestAnimationFrame(loop);
+    }
+
+    $("srcWebcam").onclick = () => { state.source = "webcam"; updateUI(); };
+    $("srcDemo").onclick = () => { state.source = "demo"; updateUI(); };
+    $("res640").onclick = () => { state.res = "640x480"; updateUI(); };
+    $("res1280").onclick = () => { state.res = "1280x720"; updateUI(); };
+    $("chkGestures").onchange = (e) => { state.gestures = e.target.checked; };
+    $("chkSound").onchange = (e) => { state.sound = e.target.checked; updateUI(); };
+    $("btnMute").onclick = () => { state.sound = !state.sound; $("chkSound").checked = state.sound; updateUI(); };
+    $("btnStart").onclick = () => start();
+    $("btnFallbackDemo").onclick = () => start("demo");
+    $("btnBack").onclick = stop;
+    $("btnStop").onclick = stop;
+    $("btnReset").onclick = startCountdown;
+    $("btnCaptureNow").onclick = () => { if (calibTimer) { clearInterval(calibTimer); calibTimer = null; } state.calibSec = null; captureBg(); updateStatus(); };
+    $("btnTrigger").onclick = triggerToggle;
+    $("btnFs").onclick = () => {
+      if (!document.fullscreenElement) $("stage").requestFullscreen?.();
+      else document.exitFullscreen?.();
+    };
+
+    window.addEventListener("keydown", (e) => {
+      if (["1", "2", "3", "4", "5", "6"].includes(e.key)) selectMode(Number(e.key));
+      else if (e.code === "Space" && state.running && !state.init) { e.preventDefault(); triggerToggle(); }
+      else if ((e.key === "r" || e.key === "R") && state.running && !state.init) startCountdown();
+      else if ((e.key === "f" || e.key === "F") && state.running) {
+        if (!document.fullscreenElement) $("stage").requestFullscreen?.();
+        else document.exitFullscreen?.();
+      } else if ((e.key === "q" || e.key === "Q") && state.running) stop();
+    });
+
+    updateUI();
+  </script>
+</body>
+</html>
