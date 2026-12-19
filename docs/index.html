@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -170,7 +170,8 @@
       white-space: nowrap;
       transition: background-color 140ms ease, border-color 140ms ease;
     }
-    .btn-ghost:hover { background: var(--vc-card-subtle); border-color: var(--vc-border-strong); }
+    .btn-ghost:hover:not(:disabled) { background: var(--vc-card-subtle); border-color: var(--vc-border-strong); }
+    .btn-ghost:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-icon { width: 34px; padding: 0; color: var(--vc-text-secondary); }
     .btn-icon:hover { color: var(--vc-text-primary); }
 
@@ -693,16 +694,16 @@
           <div>
             <span class="field-label">Camera Source</span>
             <div class="segmented" role="group" aria-label="Camera source">
-              <button type="button" class="seg-btn active" data-source="webcam">Webcam</button>
-              <button type="button" class="seg-btn" data-source="demo">Demo Subject</button>
+              <button type="button" class="seg-btn active" data-source="webcam" aria-pressed="true">Webcam</button>
+              <button type="button" class="seg-btn" data-source="demo" aria-pressed="false">Demo Subject</button>
             </div>
           </div>
 
           <div>
             <span class="field-label">Resolution</span>
             <div class="segmented" role="group" aria-label="Resolution">
-              <button type="button" class="seg-btn mono" data-res="640x480">640 &times; 480</button>
-              <button type="button" class="seg-btn mono active" data-res="1280x720">1280 &times; 720</button>
+              <button type="button" class="seg-btn mono" data-res="640x480" aria-pressed="false">640 &times; 480</button>
+              <button type="button" class="seg-btn mono active" data-res="1280x720" aria-pressed="true">1280 &times; 720</button>
             </div>
           </div>
         </div>
@@ -772,6 +773,7 @@
 
         <div class="status-right">
           <button id="flipBtn" type="button" class="btn-ghost" style="display:none" title="Switch camera"></button>
+          <button id="soundStatusBtn" type="button" class="btn-ghost" title="Toggle sound cues"></button>
           <button id="fullscreenBtn" type="button" class="btn-ghost" title="Fullscreen (F)"></button>
         </div>
       </div>
@@ -816,6 +818,8 @@
     const SELFIE_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite";
     const HAND_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task";
     const FACE_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task";
+
+    const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
     const MODES = [
       { id: 1, name: "Normal Vanish", gesture: "Peace / V sign", detected: "Peace sign detected", sound: "vanish", desc: "Smooth S-curve alpha fade dissolves your silhouette evenly into the room." },
@@ -1222,15 +1226,14 @@
       return { title: "Unable to start camera experience", msg: "Check that your camera is connected and allowed in browser settings, or try Demo Subject below.", detail: name + ": " + raw };
     }
 
-    const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    let facingMode = "user";
-    let canFlipCamera = isMobileDevice;
-    let isFlipping = false;
     let selectedMode = 1;
     let sourceKind = "webcam";
     let resolution = "1280x720";
     let gesturesEnabled = true;
     let soundEnabled = true;
+    let facingMode = "user";
+    let canFlipCamera = isMobileDevice;
+    let isFlipping = false;
     let isRunning = false;
     let isInitializing = false;
     let vanished = false;
@@ -1273,20 +1276,67 @@
     const statusMode = $("statusMode");
     const statusGesture = $("statusGesture");
     const captureNowBtn = $("captureNowBtn");
-    const soundStatusBtn = $("soundStatusBtn");
     const flipBtn = $("flipBtn");
+    const soundStatusBtn = $("soundStatusBtn");
     const fullscreenBtn = $("fullscreenBtn");
     const gestureToast = $("gestureToast");
     const triggerLabel = $("triggerLabel");
     const resetRoomBtn = $("resetRoomBtn");
     const triggerBtn = $("triggerBtn");
+    const toggleGesturesBtn = $("toggleGestures");
+    const toggleSoundBtn = $("toggleSound");
 
-    let darkTheme = localStorage.getItem("vc-theme") === "dark";
+    function updateSettingsUI() {
+      document.querySelectorAll("[data-source]").forEach(b => {
+        const act = b.dataset.source === sourceKind;
+        b.classList.toggle("active", act);
+        b.setAttribute("aria-pressed", String(act));
+      });
+      document.querySelectorAll("[data-res]").forEach(b => {
+        const act = b.dataset.res === resolution;
+        b.classList.toggle("active", act);
+        b.setAttribute("aria-pressed", String(act));
+      });
+      if (toggleGesturesBtn) toggleGesturesBtn.setAttribute("aria-checked", String(gesturesEnabled));
+      if (toggleSoundBtn) toggleSoundBtn.setAttribute("aria-checked", String(soundEnabled));
+    }
+
+    // Bind configuration controls immediately so nothing can ever block them
+    document.querySelectorAll("[data-source]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        sourceKind = btn.dataset.source;
+        updateSettingsUI();
+      });
+    });
+    document.querySelectorAll("[data-res]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        resolution = btn.dataset.res;
+        updateSettingsUI();
+      });
+    });
+    if (toggleGesturesBtn) {
+      toggleGesturesBtn.addEventListener("click", () => {
+        gesturesEnabled = !gesturesEnabled;
+        gestureUiStatus = gesturesEnabled ? "waiting" : "paused";
+        updateSettingsUI();
+        updateStatusUI();
+      });
+    }
+    if (toggleSoundBtn) {
+      toggleSoundBtn.addEventListener("click", () => {
+        soundEnabled = !soundEnabled;
+        updateSettingsUI();
+        updateStatusUI();
+      });
+    }
+
+    let darkTheme = false;
+    try { darkTheme = localStorage.getItem("vc-theme") === "dark"; } catch {}
     function applyTheme() {
       document.documentElement.classList.toggle("dark", darkTheme);
       themeBtn.innerHTML = darkTheme ? ICONS.sun : ICONS.moon;
       themeBtn.setAttribute("aria-label", darkTheme ? "Switch to light mode" : "Switch to dark mode");
-      localStorage.setItem("vc-theme", darkTheme ? "dark" : "light");
+      try { localStorage.setItem("vc-theme", darkTheme ? "dark" : "light"); } catch {}
     }
     applyTheme();
     themeBtn.addEventListener("click", () => { darkTheme = !darkTheme; applyTheme(); });
@@ -1334,13 +1384,11 @@
       soundStatusBtn.innerHTML = (soundEnabled ? ICONS.volOn : ICONS.volOff) + "<span>" + (soundEnabled ? "Sound On" : "Muted") + "</span>";
       const isFs = Boolean(document.fullscreenElement);
       fullscreenBtn.style.display = (isMobileDevice || !stageEl.requestFullscreen) ? "none" : "";
-      if (flipBtn) {
-        flipBtn.style.display = (sourceKind === "webcam" && canFlipCamera) ? "" : "none";
-        flipBtn.disabled = isInitializing || isFlipping;
-        flipBtn.innerHTML = ICONS.flip + "<span>" + (facingMode === "user" ? "Rear" : "Front") + "</span>";
-        flipBtn.title = facingMode === "user" ? "Switch to rear camera" : "Switch to front camera";
-      }
       fullscreenBtn.innerHTML = (isFs ? ICONS.min : ICONS.max) + "<span>" + (isFs ? "Exit" : "Fullscreen") + "</span>";
+      flipBtn.style.display = (sourceKind === "webcam" && canFlipCamera) ? "" : "none";
+      flipBtn.disabled = isInitializing || isFlipping;
+      flipBtn.innerHTML = ICONS.flip + "<span>" + (facingMode === "user" ? "Rear" : "Front") + "</span>";
+      flipBtn.title = facingMode === "user" ? "Switch to rear camera" : "Switch to front camera";
       triggerLabel.textContent = vanished ? "Reappear" : "Trigger Effect";
       resetRoomBtn.disabled = isInitializing;
       triggerBtn.disabled = isInitializing;
@@ -1393,35 +1441,13 @@
     }
 
     startIcon.innerHTML = ICONS.camera;
+    updateSettingsUI();
     renderModes();
     updateStatusUI();
 
-    document.querySelectorAll("[data-source]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        sourceKind = btn.dataset.source;
-        document.querySelectorAll("[data-source]").forEach(b => b.classList.toggle("active", b === btn));
-      });
-    });
-    document.querySelectorAll("[data-res]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        resolution = btn.dataset.res;
-        document.querySelectorAll("[data-res]").forEach(b => b.classList.toggle("active", b === btn));
-      });
-    });
-    $("toggleGestures").addEventListener("click", () => {
-      gesturesEnabled = !gesturesEnabled;
-      $("toggleGestures").setAttribute("aria-checked", String(gesturesEnabled));
-      gestureUiStatus = gesturesEnabled ? "waiting" : "paused";
-      updateStatusUI();
-    });
-    $("toggleSound").addEventListener("click", () => {
-      soundEnabled = !soundEnabled;
-      $("toggleSound").setAttribute("aria-checked", String(soundEnabled));
-      updateStatusUI();
-    });
     soundStatusBtn.addEventListener("click", () => {
       soundEnabled = !soundEnabled;
-      $("toggleSound").setAttribute("aria-checked", String(soundEnabled));
+      updateSettingsUI();
       updateStatusUI();
     });
 
@@ -1435,8 +1461,10 @@
       const ctx = bgCanvas.getContext("2d");
       if (sourceKind === "demo") { drawDemoRoom(ctx, w, h); return; }
       if (videoEl.readyState >= 2) {
-        ctx.save(); if (facingMode === "user") { ctx.translate(w, 0); ctx.scale(-1, 1); }
-        ctx.drawImage(videoEl, 0, 0, w, h); ctx.restore();
+        ctx.save();
+        if (facingMode === "user") { ctx.translate(w, 0); ctx.scale(-1, 1); }
+        ctx.drawImage(videoEl, 0, 0, w, h);
+        ctx.restore();
         playSfx("ready", soundEnabled);
         showToast("Room background captured", gesturesEnabled ? "waiting" : "paused", 1600);
       }
@@ -1494,7 +1522,7 @@
       fx.reset();
       bgCanvas = null; smoothMask = null; lastMaskInfo = null;
       vanished = false; visibility = 1; calibSeconds = null; unrecStreak = 0; noPersonStreak = 0; effectDone = true;
-      isRunning = false; isInitializing = false; gestureUiStatus = "waiting";
+      isRunning = false; isInitializing = false; isFlipping = false; gestureUiStatus = "waiting";
       gestureToast.classList.add("hidden");
       screen2.classList.add("hidden");
       screen1.classList.remove("hidden");
@@ -1540,10 +1568,44 @@
       else if (selectedMode === 6) fx.triggerBeam(cx, pw, vanished);
     }
 
+    async function flipCamera() {
+      if (sourceKind !== "webcam" || isInitializing || isFlipping || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+      const prevFacing = facingMode;
+      const nextFacing = prevFacing === "user" ? "environment" : "user";
+      const [reqW, reqH] = resolution.split("x").map(Number);
+      isFlipping = true;
+      updateStatusUI();
+      try {
+        if (stream) stream.getTracks().forEach(t => t.stop());
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: nextFacing }, width: { ideal: reqW }, height: { ideal: reqH }, frameRate: { ideal: 30 } }, audio: false });
+        facingMode = nextFacing;
+        videoEl.srcObject = stream;
+        await videoEl.play();
+        if (videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+          outCanvas.width = videoEl.videoWidth; outCanvas.height = videoEl.videoHeight;
+          if (personCanvas) { personCanvas.width = videoEl.videoWidth; personCanvas.height = videoEl.videoHeight; }
+          stageEl.style.aspectRatio = String(videoEl.videoWidth / videoEl.videoHeight);
+        }
+        vanished = false; visibility = 1; fx.reset();
+        showToast(nextFacing === "user" ? "Switched to front camera" : "Switched to rear camera", gesturesEnabled ? "waiting" : "paused", 1400);
+        startCountdown();
+      } catch {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: prevFacing }, width: { ideal: reqW }, height: { ideal: reqH }, frameRate: { ideal: 30 } }, audio: false });
+          videoEl.srcObject = stream;
+          await videoEl.play();
+        } catch {}
+        showToast("Only one camera available", gesturesEnabled ? "waiting" : "paused", 1600);
+      } finally {
+        isFlipping = false;
+        updateStatusUI();
+      }
+    }
+
     async function startSession(overrideSource) {
       if (overrideSource) {
         sourceKind = overrideSource;
-        document.querySelectorAll("[data-source]").forEach(b => b.classList.toggle("active", b.dataset.source === sourceKind));
+        updateSettingsUI();
       }
       errorBanner.classList.add("hidden");
       isInitializing = true;
@@ -1650,8 +1712,10 @@
             outCtx.restore();
           }
         } else if (videoEl.readyState >= 2) {
-          pCtx.save(); pCtx.clearRect(0, 0, w, h); if (facingMode === "user") { pCtx.translate(w, 0); pCtx.scale(-1, 1); }
-          pCtx.drawImage(videoEl, 0, 0, w, h); pCtx.restore();
+          pCtx.save(); pCtx.clearRect(0, 0, w, h);
+          if (facingMode === "user") { pCtx.translate(w, 0); pCtx.scale(-1, 1); }
+          pCtx.drawImage(videoEl, 0, 0, w, h);
+          pCtx.restore();
           if (!bgCanvas) {
             outCtx.drawImage(personCanvas, 0, 0, w, h);
           } else if (visionModels) {
@@ -1739,43 +1803,10 @@
     resetRoomBtn.addEventListener("click", startCountdown);
     captureNowBtn.addEventListener("click", () => { clearCalib(); calibSeconds = null; captureBackground(); updateStatusUI(); });
     triggerBtn.addEventListener("click", () => triggerEffect("manual"));
-    async function flipCamera() {
-      if (sourceKind !== "webcam" || isInitializing || isFlipping || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
-      const prevFacing = facingMode;
-      const nextFacing = prevFacing === "user" ? "environment" : "user";
-      const [reqW, reqH] = resolution.split("x").map(Number);
-      isFlipping = true;
-      updateStatusUI();
-      try {
-        if (stream) stream.getTracks().forEach(t => t.stop());
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: nextFacing }, width: { ideal: reqW }, height: { ideal: reqH }, frameRate: { ideal: 30 } }, audio: false });
-        facingMode = nextFacing;
-        videoEl.srcObject = stream;
-        await videoEl.play();
-        if (videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
-          outCanvas.width = videoEl.videoWidth; outCanvas.height = videoEl.videoHeight;
-          if (personCanvas) { personCanvas.width = videoEl.videoWidth; personCanvas.height = videoEl.videoHeight; }
-          stageEl.style.aspectRatio = String(videoEl.videoWidth / videoEl.videoHeight);
-        }
-        vanished = false; visibility = 1; fx.reset();
-        showToast(nextFacing === "user" ? "Switched to front camera" : "Switched to rear camera", gesturesEnabled ? "waiting" : "paused", 1400);
-        startCountdown();
-      } catch {
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: prevFacing }, width: { ideal: reqW }, height: { ideal: reqH }, frameRate: { ideal: 30 } }, audio: false });
-          videoEl.srcObject = stream;
-          await videoEl.play();
-        } catch {}
-        showToast("Only one camera available", gesturesEnabled ? "waiting" : "paused", 1600);
-      } finally {
-        isFlipping = false;
-        updateStatusUI();
-      }
-    }
     flipBtn.addEventListener("click", flipCamera);
     fullscreenBtn.addEventListener("click", () => {
       if (isMobileDevice || !stageEl.requestFullscreen) return;
-      if (!document.fullscreenElement) stageEl.requestFullscreen?.();
+      if (!document.fullscreenElement) stageEl.requestFullscreen();
       else document.exitFullscreen?.();
     });
     document.addEventListener("fullscreenchange", updateStatusUI);
@@ -1785,9 +1816,9 @@
       if (["1","2","3","4","5","6"].includes(e.key)) switchMode(Number(e.key));
       else if (e.code === "Space" && isRunning && !isInitializing) { e.preventDefault(); triggerEffect("manual"); }
       else if ((e.key === "r" || e.key === "R") && isRunning && !isInitializing) { e.preventDefault(); startCountdown(); }
-      else if ((e.key === "f" || e.key === "F") && isRunning && !isInitializing) {
+      else if ((e.key === "f" || e.key === "F") && isRunning && !isInitializing && !isMobileDevice && stageEl.requestFullscreen) {
         e.preventDefault();
-        if (!document.fullscreenElement) stageEl.requestFullscreen?.();
+        if (!document.fullscreenElement) stageEl.requestFullscreen();
         else document.exitFullscreen?.();
       } else if ((e.key === "q" || e.key === "Q" || e.key === "Escape") && isRunning && !document.fullscreenElement) {
         e.preventDefault(); stopSession();
